@@ -1,0 +1,30 @@
+{
+  "schema_version": "1.0",
+  "id": "00000000-0000-4000-8000-000000000001",
+  "baby_id": "00000000-0000-4000-8000-0000000000a1",
+  "device_id": "00000000-0000-4000-8000-0000000000d1",
+  "source": "room",
+  "ts": "2026-12-13T14:01:00+05:30",
+  "type": "reading",
+  "payload": {
+    "window_start": "2026-12-13T14:00:00+05:30",
+    "window_seconds": 60,
+    "cry_seconds": 34.0,
+    "cry_intensity": 0.7,
+    "cough_count": 0,
+    "movement": 0.62,
+    "sleep_state": "awake",
+    "baby_in_view": 0.95,
+    "baby_in_cot": 1.0,
+    "adult_present": 0.0,
+    "noise_db": 68.0,
+    "light_lux": 180.0,
+    "breathing_rpm": null,
+    "pain_score": null,
+    "quality": {
+      "video": 0.9,
+      "audio": 0.95,
+      "camera_blocked": false
+    }
+  }
+}

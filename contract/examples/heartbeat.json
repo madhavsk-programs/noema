@@ -1,0 +1,24 @@
+{
+  "schema_version": "1.0",
+  "id": "00000000-0000-4000-8000-000000000004",
+  "baby_id": "00000000-0000-4000-8000-0000000000a1",
+  "device_id": "00000000-0000-4000-8000-0000000000d1",
+  "source": "room",
+  "ts": "2026-12-13T14:00:00+05:30",
+  "type": "heartbeat",
+  "payload": {
+    "battery_pct": 84.0,
+    "charging": true,
+    "temperature_c": 36.5,
+    "storage_free_mb": 5200.0,
+    "fps": 8.0,
+    "camera_ok": true,
+    "mic_ok": true,
+    "rewind_minutes": 212.0,
+    "app_version": "0.1.0",
+    "model_versions": {
+      "yolo": "yolo11n-int8",
+      "cry": "yamnet-1"
+    }
+  }
+}

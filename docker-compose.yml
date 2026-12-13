@@ -1,0 +1,14 @@
+services:
+  db:
+    image: timescale/timescaledb:latest-pg16
+    environment:
+      POSTGRES_USER: noema
+      POSTGRES_PASSWORD: noema-dev
+      POSTGRES_DB: noema
+    ports:
+      - "5432:5432"
+    volumes:
+      - noema-db:/var/lib/postgresql/data
+
+volumes:
+  noema-db:

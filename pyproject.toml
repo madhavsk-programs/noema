@@ -1,0 +1,28 @@
+[project]
+name = "noema"
+version = "0.1.0"
+description = "NOEMA monorepo root (Python workspace: contract, backend, demo)"
+requires-python = ">=3.12"
+dependencies = []
+
+[dependency-groups]
+dev = [
+    "pytest>=8",
+    "httpx>=0.27",
+]
+
+[tool.uv]
+package = false
+# Build SQLAlchemy without its compiled (Cython) parts. Windows Smart App Control blocks
+# those unsigned DLLs on some laptops; pure Python is plenty fast for NOEMA.
+no-binary-package = ["sqlalchemy"]
+
+[tool.uv.extra-build-variables]
+sqlalchemy = { DISABLE_SQLALCHEMY_CEXT = "1" }
+
+[tool.uv.workspace]
+members = ["contract", "backend", "demo"]
+
+[tool.pytest.ini_options]
+testpaths = ["contract/tests", "backend/tests", "demo/tests"]
+addopts = "-q"

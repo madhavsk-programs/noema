@@ -1,0 +1,225 @@
+# NOEMA: Development Phases (Hackathon Build)
+
+**Goal:** a working, live demo of about 60 features plus 5 on recorded infant video, all connected in one story: **room phone → NOEMA engine → parent, caregiver, doctor**.
+
+**Approach:** build one thin end-to-end path first (cry → alert on the parent phone), then widen it phase by phase. After every phase there is something that works and can be shown, so a late phase slipping never leaves you with nothing to demo.
+
+Feature numbers refer to [NOEMA_Feature_Map.md](NOEMA_Feature_Map.md).
+
+---
+
+## What we build (the code projects)
+
+| Folder | What it is | Tech |
+|---|---|---|
+| `room-app/` | Room phone app | Kotlin, CameraX, AudioRecord, MediaCodec, LiteRT (TFLite), OpenCV, MediaPipe, WebRTC |
+| `family-app/` | **One** app for parent and caregiver; the role decides which screens show | Flutter |
+| `doctor-web/` | Doctor dashboard | React, TypeScript, Tailwind |
+| `backend/` | API, events, engine, alerts | FastAPI, PostgreSQL + TimescaleDB, WebSockets, Firebase Cloud Messaging |
+| `ml/` | Training and exporting the on-phone models | PyTorch, torchaudio, Ultralytics YOLO, export to TFLite |
+| `reasoner/` | NOEMA-Reasoner dataset, training and evaluation | Python, Adaption (LoRA on Qwen 3.5 0.8B) |
+| `demo/` | Demo week of history, test clips, demo script | Python scripts, media files |
+
+**Outside services:** Gemini API (prescription reading), ElevenLabs (voices), Adaption (Reasoner training), Firebase (push), a TURN server for video across networks, a calling service for the escalation call (e.g. Exotel or Twilio trial).
+
+---
+
+## Phase 0: Foundations
+**Goal:** everything later phases depend on is decided and in place.
+
+- Create the folder structure above with one repository.
+- **Event contract:** the exact format of every reading, event, log and alert that the room phone, backend and apps exchange. Everything else is built against this, so it comes first.
+- Backend skeleton: accounts, baby profile, devices, roles (parent, caregiver, grandparent, doctor), WebSocket channel, push notifications.
+- Database tables: readings (TimescaleDB), events, logs, alerts, medicines, clips.
+- **Demo week generator:** a script that writes 7 days of realistic readings and logs for "Aarav", so the baseline, charts and reports have history from day one.
+- Collect test material: baby doll, infant cry/cough clips from public datasets, recorded infant videos, a few real paper prescriptions, a smoke alarm sound.
+- A test phone in the 2–3 GB RAM class, to check speed on a real old phone throughout.
+
+**Done when:** the backend runs, the demo week is in the database, and every team project can send and read a test event.
+
+---
+
+## Phase 1: Walking skeleton (end to end)
+**Goal:** the smallest version of the full story works.
+
+- Room app: foreground service with camera and mic, keeps running with the screen off (1.1).
+- QR pairing between room phone and family app (1.2).
+- YAMNet cry detection on the phone (4.1, basic).
+- YOLO baby detection on the phone (3.1, basic).
+- Events go to the backend, then a push alert reaches the parent phone.
+- Family app: home status and a simple timeline (10.1, 10.5 basic).
+- Live video and talk back (2.1, 2.2).
+
+**Done when:** you play a cry near the room phone and the parent phone gets an alert within 5 seconds, and can open live video and talk back.
+
+---
+
+## Phase 2: Room phone complete
+**Goal:** the room phone does everything except the advanced AI.
+
+- **Rewind**: 3–4 hour loop recording in 1-minute chunks, scrub bar with event markers (2.10).
+- Event clips from the 60-second rolling buffer, plus a snapshot per event (2.8).
+- Device health: camera blocked, battery, unplugged, overheating (1.6).
+- Setup wizard (1.3).
+- Remote controls: lullaby, white noise, night light, snapshot (2.7).
+- Second room phone, the "kitchen" (1.5, demo version).
+- Room noise and light levels (3.13, phone sensors).
+- **Video input switch**: the room app can read a recorded video file instead of the camera. Phase 3 needs this for the recorded-infant features and it's a safety net on stage.
+- Network view showing that only events leave the phone (14.1).
+
+**Done when:** cover the camera and get an alert; open Rewind and jump to a cry from 10 minutes ago; switch the room phone to a recorded video and back.
+
+---
+
+## Phase 3: Perception (the on-phone AI)
+**Goal:** every safety, sound and body signal works on the phone.
+
+**Safety**
+- Tracking with ByteTrack, out-of-cot / out-of-view (3.1, 3.2).
+- Danger zones drawn on the parent phone (3.3).
+- Baby alone: adult left the room (3.9).
+- Unknown adult: on-phone face recognition for registered caregivers (3.10).
+- Dangerous objects near the baby: knife, scissors, etc. (3.8, standard object classes).
+- Dangerous sounds: smoke alarm, glass, bang (3.12).
+- Face covered (3.5): test on the doll early, drop if unreliable.
+
+**Sound**
+- Cry duration and intensity, unattended-crying log (4.1, 4.3).
+- Cry reason classifier, trained on Donate-a-Cry and exported to the phone (4.2).
+- Cough detection (4.4).
+
+**Body (run on recorded infant video)**
+- Sleep/awake/stirring (5.1).
+- Breathing rate from chest movement (5.2).
+- Face-down sleep (3.4).
+- Pain/discomfort score with breakdown by sign (6.1).
+- Smile capture for memories (10.9).
+
+**Done when:** every item above fires correctly with the doll, played sounds or recorded video, at at least 5 frames per second on the old test phone.
+
+---
+
+## Phase 4: NOEMA engine
+**Goal:** separate signals become one smart, personal alert.
+
+- Per-minute readings from all signals, lined up in time (13.2).
+- Personal baseline from the demo week: this baby's normal by hour of day (13.1).
+- Change detection against the baseline (13.3).
+- Confidence on every output, which drops when video or audio quality is poor (13.4).
+- Combined alerts, e.g. crying + movement + missed nap = one alert (10.2).
+- Alert settings and quiet hours (10.3).
+- **Escalation chain**: parent 2 → grandparent → automated phone call → nearest hospital (10.4).
+- Consolability: re-check after someone helps; escalate if no improvement (6.2).
+- Auto-soothe loop: play the soothing sound, measure whether crying stops (4.5).
+- Next-nap prediction (5.4, simple version).
+- 👍/👎 feedback on alerts (13.8).
+
+**Done when:** in one run, crying + movement trigger a single alert that says it's unusual for this baby, with confidence; covering the camera turns it into "unsure, please check"; ignoring it makes parent 2's phone ring.
+
+---
+
+## Phase 5: Caregiver app and daily care
+**Goal:** the nanny or grandparent can run the day without reading.
+
+- Picture-and-voice caregiver screens (9.1).
+- One-tap logs: fed, diaper, nap, medicine, bath (9.2, 8.3, 8.7).
+- Daily routine set by the parent, with step-by-step prompts (9.3).
+- "I'm with the baby" acknowledgement, which stops escalation (9.6).
+- SOS button (9.9).
+- Stool colour chart and dehydration rule (8.7, 8.8).
+- Caregiver insights for the parent, e.g. response time (9.7).
+- Roles: nanny sees logs only, grandparent sees live video (14.3).
+
+**Done when:** the nanny phone gets a routine prompt, logs it with one tap, acknowledges an alert, and the parent sees all of it live.
+
+---
+
+## Phase 6: Medicine and health
+**Goal:** prescription to verified dose, plus the health record.
+
+- Prescription scan with Gemini into medicine cards, unclear fields flagged (7.1).
+- Dose check for a small set of common baby medicines from a vetted paediatric reference (7.2).
+- Picture-and-voice reminders on the caregiver phone (7.4).
+- Dose proof: "given" + photo, matched with the room camera (7.5).
+- Missed-dose alert to the parent (7.6).
+- Dose measuring picture (7.7).
+- Fever entry with age rules (6.3), symptom log with photo (6.4).
+- Vaccination tracker with India's schedule (6.7).
+- WHO growth chart (6.9), milestone checklist (6.10).
+- Emergency medical card (6.15).
+
+**Done when:** a real prescription photo becomes reminders on the nanny phone, a dose is confirmed with a photo, and a skipped dose alerts the parent.
+
+---
+
+## Phase 7: NOEMA-Reasoner and voice
+**Goal:** our own model writes everything people read, and NOEMA speaks the family's language.
+
+*The dataset work can start right after Phase 0, because it only needs the event contract. Adaption training takes time to run, so start it early.*
+
+- **Training dataset**: at least 1,000 pairs of event (from the contract) → explanation, covering alerts, daily stories and questions; built from the demo-week generator and real dataset statistics.
+- LoRA fine-tune on Adaption; evaluate on held-out cases (correct facts, right confidence wording, no invented details).
+- Serve the Reasoner from the backend.
+- Alert wording (13.5), daily story (10.6).
+- **Ask NOEMA**: questions answered from the event database (10.7). Keep a fallback to a larger model if the 0.8B model struggles with open questions.
+- ElevenLabs: mom's voice for soothing and rhymes (4.5), spoken reminders (7.4).
+- Translated voice notes, parent ↔ caregiver (9.5).
+- Hindi and Tamil across the family app (15.1).
+
+**Done when:** every alert, story and answer in the demo comes from NOEMA-Reasoner, and the nanny hears reminders and notes in Hindi.
+
+---
+
+## Phase 8: Doctor dashboard
+**Goal:** the doctor sees a clear picture and can act.
+
+- Dashboard with linked babies sorted by who needs attention (12.1).
+- Prescription approval and edits that update the nanny's reminders live (7.3, 12.5).
+- One-tap pre-visit report as PDF, shareable on WhatsApp (12.2, 12.3).
+- Nearest paediatric hospital map (12.7).
+- Growth, vaccines and alerts on the baby's page.
+
+**Done when:** the doctor edits a dose on the laptop and the nanny phone updates within seconds; the parent sends the weekly report on WhatsApp.
+
+---
+
+## Phase 9: Demo hardening
+**Goal:** the demo works every time, even when something goes wrong.
+
+- **Demo script**: one 5–7 minute story through all four screens, with exact steps and lines.
+- Props set up: doll and cot, speaker for sounds, knife/scissors prop, real prescription.
+- Demo mode: one switch that loads the demo week, fixes the baby's name and age, and shortens timers (e.g. "baby alone" after 30 s instead of 10 min).
+- Fallbacks: recorded-video input, local Wi-Fi if venue internet fails, mobile hotspot.
+- Tune sound detection for a noisy venue.
+- Full run-through at least 5 times on the actual demo phones; fix anything that fails twice.
+- Backup screen recording of a perfect run.
+
+**Done when:** three full run-throughs in a row with no failure.
+
+---
+
+## Order and overlap
+
+```
+Phase 0 ─► Phase 1 ─► Phase 2 ─► Phase 3 ─► Phase 4 ─┐
+                │                                    ├─► Phase 9
+                ├─► Phase 5 ─► Phase 6 ─► Phase 8 ────┤
+                └─► Phase 7 (dataset from Phase 0) ───┘
+```
+
+- Phases 0 → 1 must come first, in order.
+- After Phase 1, three tracks can move at the same time: **room phone + AI** (2 → 3 → 4), **apps and care** (5 → 6 → 8), and **Reasoner** (7).
+- Phase 9 needs everything else.
+
+## Biggest risks, and what to do about each
+
+| Risk | What to do |
+|---|---|
+| AI too slow on an old phone | Test speed on the old phone from Phase 1; use the smallest quantised models, lower frame rate, process only when something moves |
+| Doll not detected reliably | Test on day one; try several dolls; fine-tune YOLO on ~100 doll photos if needed |
+| Venue noise triggers cry/sound detection | Tune thresholds on site; play sounds close to the phone; recorded-audio fallback |
+| Video fails across networks | Use a TURN server; keep everything on one local Wi-Fi as a fallback |
+| 0.8B Reasoner too weak for open questions | Keep it for alerts and stories (structured input); allow a fallback model for Ask NOEMA |
+| Adaption training is slow or fails | Start the dataset right after Phase 0; keep a template-based text fallback |
+| Escalation phone call needs a paid service | Use a free trial; fall back to a loud full-screen alert on parent 2's phone |
+| Too many features to finish | The phases are in priority order: a demo that stops after Phase 6 is still complete |

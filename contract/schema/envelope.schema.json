@@ -1,0 +1,2924 @@
+{
+  "$defs": {
+    "ActivityLog": {
+      "additionalProperties": false,
+      "properties": {
+        "occurred_at": {
+          "description": "when it happened (may be earlier than the envelope ts)",
+          "format": "date-time",
+          "title": "Occurred At",
+          "type": "string"
+        },
+        "logged_by": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "user id; set by the backend from the login",
+          "title": "Logged By"
+        },
+        "note": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Note"
+        },
+        "photo_id": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Photo Id"
+        },
+        "kind": {
+          "const": "activity",
+          "default": "activity",
+          "title": "Kind",
+          "type": "string"
+        },
+        "activity": {
+          "enum": [
+            "bath",
+            "play",
+            "outdoor",
+            "tummy_time",
+            "other"
+          ],
+          "title": "Activity",
+          "type": "string"
+        },
+        "duration_min": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Duration Min"
+        }
+      },
+      "required": [
+        "occurred_at",
+        "activity"
+      ],
+      "title": "ActivityLog",
+      "type": "object"
+    },
+    "Alert": {
+      "additionalProperties": false,
+      "properties": {
+        "alert_id": {
+          "format": "uuid",
+          "title": "Alert Id",
+          "type": "string"
+        },
+        "severity": {
+          "$ref": "#/$defs/Severity"
+        },
+        "category": {
+          "description": "e.g. crying, safety, sleep, health, medicine, device",
+          "title": "Category",
+          "type": "string"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "message": {
+          "title": "Message",
+          "type": "string"
+        },
+        "reasons": {
+          "items": {
+            "$ref": "#/$defs/AlertReason"
+          },
+          "title": "Reasons",
+          "type": "array"
+        },
+        "confidence": {
+          "$ref": "#/$defs/Confidence"
+        },
+        "recommended_action": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Recommended Action"
+        },
+        "source_event_ids": {
+          "items": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "title": "Source Event Ids",
+          "type": "array"
+        },
+        "status": {
+          "$ref": "#/$defs/AlertStatus",
+          "default": "open"
+        },
+        "escalation_level": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Escalation Level",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "severity",
+        "category",
+        "title",
+        "message",
+        "confidence"
+      ],
+      "title": "Alert",
+      "type": "object"
+    },
+    "AlertEnvelope": {
+      "additionalProperties": false,
+      "properties": {
+        "schema_version": {
+          "const": "1.0",
+          "default": "1.0",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "id": {
+          "format": "uuid",
+          "title": "Id",
+          "type": "string"
+        },
+        "baby_id": {
+          "format": "uuid",
+          "title": "Baby Id",
+          "type": "string"
+        },
+        "device_id": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Device Id"
+        },
+        "source": {
+          "$ref": "#/$defs/Source"
+        },
+        "ts": {
+          "format": "date-time",
+          "title": "Ts",
+          "type": "string"
+        },
+        "type": {
+          "const": "alert",
+          "default": "alert",
+          "title": "Type",
+          "type": "string"
+        },
+        "payload": {
+          "$ref": "#/$defs/Alert"
+        }
+      },
+      "required": [
+        "baby_id",
+        "source",
+        "ts",
+        "payload"
+      ],
+      "title": "AlertEnvelope",
+      "type": "object"
+    },
+    "AlertReason": {
+      "additionalProperties": false,
+      "description": "One signal that contributed to an alert, e.g. crying 8 min/h vs usual 4.",
+      "properties": {
+        "signal": {
+          "description": "e.g. crying, movement, nap, zone, medicine",
+          "title": "Signal",
+          "type": "string"
+        },
+        "observed": {
+          "description": "what was seen, human readable, e.g. '8 min/hour'",
+          "title": "Observed",
+          "type": "string"
+        },
+        "usual": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "this baby's normal, e.g. 'up to 4 min/hour'",
+          "title": "Usual"
+        },
+        "weight": {
+          "default": 0.5,
+          "description": "how much this signal contributed",
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Weight",
+          "type": "number"
+        }
+      },
+      "required": [
+        "signal",
+        "observed"
+      ],
+      "title": "AlertReason",
+      "type": "object"
+    },
+    "AlertStatus": {
+      "enum": [
+        "open",
+        "acknowledged",
+        "escalated",
+        "resolved"
+      ],
+      "title": "AlertStatus",
+      "type": "string"
+    },
+    "AlertUpdate": {
+      "additionalProperties": false,
+      "properties": {
+        "alert_id": {
+          "format": "uuid",
+          "title": "Alert Id",
+          "type": "string"
+        },
+        "action": {
+          "enum": [
+            "with_baby",
+            "dismissed",
+            "escalated",
+            "resolved",
+            "feedback_useful",
+            "feedback_not_useful"
+          ],
+          "title": "Action",
+          "type": "string"
+        },
+        "by_user_id": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "By User Id"
+        },
+        "note": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Note"
+        }
+      },
+      "required": [
+        "alert_id",
+        "action"
+      ],
+      "title": "AlertUpdate",
+      "type": "object"
+    },
+    "AlertUpdateEnvelope": {
+      "additionalProperties": false,
+      "properties": {
+        "schema_version": {
+          "const": "1.0",
+          "default": "1.0",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "id": {
+          "format": "uuid",
+          "title": "Id",
+          "type": "string"
+        },
+        "baby_id": {
+          "format": "uuid",
+          "title": "Baby Id",
+          "type": "string"
+        },
+        "device_id": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Device Id"
+        },
+        "source": {
+          "$ref": "#/$defs/Source"
+        },
+        "ts": {
+          "format": "date-time",
+          "title": "Ts",
+          "type": "string"
+        },
+        "type": {
+          "const": "alert_update",
+          "default": "alert_update",
+          "title": "Type",
+          "type": "string"
+        },
+        "payload": {
+          "$ref": "#/$defs/AlertUpdate"
+        }
+      },
+      "required": [
+        "baby_id",
+        "source",
+        "ts",
+        "payload"
+      ],
+      "title": "AlertUpdateEnvelope",
+      "type": "object"
+    },
+    "BodyDetection": {
+      "additionalProperties": false,
+      "properties": {
+        "confidence": {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Confidence",
+          "type": "number"
+        },
+        "clip_id": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Clip Id"
+        },
+        "snapshot_id": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Snapshot Id"
+        },
+        "kind": {
+          "const": "body",
+          "default": "body",
+          "title": "Kind",
+          "type": "string"
+        },
+        "what": {
+          "enum": [
+            "sleep_start",
+            "wake",
+            "face_covered",
+            "face_visible",
+            "face_down",
+            "breathing_irregular",
+            "no_motion",
+            "smile"
+          ],
+          "title": "What",
+          "type": "string"
+        },
+        "breathing_rpm": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Breathing Rpm"
+        },
+        "pain_score": {
+          "anyOf": [
+            {
+              "maximum": 10,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Pain Score"
+        }
+      },
+      "required": [
+        "confidence",
+        "what"
+      ],
+      "title": "BodyDetection",
+      "type": "object"
+    },
+    "CareLogEnvelope": {
+      "additionalProperties": false,
+      "properties": {
+        "schema_version": {
+          "const": "1.0",
+          "default": "1.0",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "id": {
+          "format": "uuid",
+          "title": "Id",
+          "type": "string"
+        },
+        "baby_id": {
+          "format": "uuid",
+          "title": "Baby Id",
+          "type": "string"
+        },
+        "device_id": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Device Id"
+        },
+        "source": {
+          "$ref": "#/$defs/Source"
+        },
+        "ts": {
+          "format": "date-time",
+          "title": "Ts",
+          "type": "string"
+        },
+        "type": {
+          "const": "care_log",
+          "default": "care_log",
+          "title": "Type",
+          "type": "string"
+        },
+        "payload": {
+          "discriminator": {
+            "mapping": {
+              "activity": "#/$defs/ActivityLog",
+              "diaper": "#/$defs/DiaperLog",
+              "feed": "#/$defs/FeedLog",
+              "growth": "#/$defs/GrowthLog",
+              "medicine": "#/$defs/MedicineLog",
+              "sleep": "#/$defs/SleepLog",
+              "symptom": "#/$defs/SymptomLog",
+              "temperature": "#/$defs/TemperatureLog"
+            },
+            "propertyName": "kind"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/FeedLog"
+            },
+            {
+              "$ref": "#/$defs/DiaperLog"
+            },
+            {
+              "$ref": "#/$defs/SleepLog"
+            },
+            {
+              "$ref": "#/$defs/MedicineLog"
+            },
+            {
+              "$ref": "#/$defs/TemperatureLog"
+            },
+            {
+              "$ref": "#/$defs/SymptomLog"
+            },
+            {
+              "$ref": "#/$defs/GrowthLog"
+            },
+            {
+              "$ref": "#/$defs/ActivityLog"
+            }
+          ],
+          "title": "Payload"
+        }
+      },
+      "required": [
+        "baby_id",
+        "source",
+        "ts",
+        "payload"
+      ],
+      "title": "CareLogEnvelope",
+      "type": "object"
+    },
+    "CommandEnvelope": {
+      "additionalProperties": false,
+      "properties": {
+        "schema_version": {
+          "const": "1.0",
+          "default": "1.0",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "id": {
+          "format": "uuid",
+          "title": "Id",
+          "type": "string"
+        },
+        "baby_id": {
+          "format": "uuid",
+          "title": "Baby Id",
+          "type": "string"
+        },
+        "device_id": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Device Id"
+        },
+        "source": {
+          "$ref": "#/$defs/Source"
+        },
+        "ts": {
+          "format": "date-time",
+          "title": "Ts",
+          "type": "string"
+        },
+        "type": {
+          "const": "command",
+          "default": "command",
+          "title": "Type",
+          "type": "string"
+        },
+        "payload": {
+          "discriminator": {
+            "mapping": {
+              "live_start": "#/$defs/LiveStart",
+              "live_stop": "#/$defs/LiveStop",
+              "night_light": "#/$defs/NightLight",
+              "play_sound": "#/$defs/PlaySound",
+              "set_zones": "#/$defs/SetZones",
+              "snapshot": "#/$defs/TakeSnapshot",
+              "stop_sound": "#/$defs/StopSound",
+              "use_video_source": "#/$defs/UseVideoSource"
+            },
+            "propertyName": "action"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/PlaySound"
+            },
+            {
+              "$ref": "#/$defs/StopSound"
+            },
+            {
+              "$ref": "#/$defs/NightLight"
+            },
+            {
+              "$ref": "#/$defs/TakeSnapshot"
+            },
+            {
+              "$ref": "#/$defs/SetZones"
+            },
+            {
+              "$ref": "#/$defs/LiveStart"
+            },
+            {
+              "$ref": "#/$defs/LiveStop"
+            },
+            {
+              "$ref": "#/$defs/UseVideoSource"
+            }
+          ],
+          "title": "Payload"
+        }
+      },
+      "required": [
+        "baby_id",
+        "source",
+        "ts",
+        "payload"
+      ],
+      "title": "CommandEnvelope",
+      "type": "object"
+    },
+    "Confidence": {
+      "additionalProperties": false,
+      "properties": {
+        "level": {
+          "$ref": "#/$defs/ConfidenceLevel"
+        },
+        "score": {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Score",
+          "type": "number"
+        }
+      },
+      "required": [
+        "level",
+        "score"
+      ],
+      "title": "Confidence",
+      "type": "object"
+    },
+    "ConfidenceLevel": {
+      "enum": [
+        "low",
+        "medium",
+        "high"
+      ],
+      "title": "ConfidenceLevel",
+      "type": "string"
+    },
+    "CoughDetection": {
+      "additionalProperties": false,
+      "properties": {
+        "confidence": {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Confidence",
+          "type": "number"
+        },
+        "clip_id": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Clip Id"
+        },
+        "snapshot_id": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Snapshot Id"
+        },
+        "kind": {
+          "const": "cough",
+          "default": "cough",
+          "title": "Kind",
+          "type": "string"
+        },
+        "count": {
+          "default": 1,
+          "minimum": 1,
+          "title": "Count",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "confidence"
+      ],
+      "title": "CoughDetection",
+      "type": "object"
+    },
+    "CryDetection": {
+      "additionalProperties": false,
+      "properties": {
+        "confidence": {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Confidence",
+          "type": "number"
+        },
+        "clip_id": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Clip Id"
+        },
+        "snapshot_id": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Snapshot Id"
+        },
+        "kind": {
+          "const": "cry",
+          "default": "cry",
+          "title": "Kind",
+          "type": "string"
+        },
+        "phase": {
+          "enum": [
+            "start",
+            "end"
+          ],
+          "title": "Phase",
+          "type": "string"
+        },
+        "duration_s": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "set on phase=end",
+          "title": "Duration S"
+        },
+        "intensity": {
+          "anyOf": [
+            {
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Intensity"
+        },
+        "reason_hint": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CryReasonHint"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "confidence",
+        "phase"
+      ],
+      "title": "CryDetection",
+      "type": "object"
+    },
+    "CryReason": {
+      "enum": [
+        "hungry",
+        "tired",
+        "discomfort",
+        "pain",
+        "attention",
+        "unknown"
+      ],
+      "title": "CryReason",
+      "type": "string"
+    },
+    "CryReasonHint": {
+      "additionalProperties": false,
+      "properties": {
+        "label": {
+          "$ref": "#/$defs/CryReason"
+        },
+        "confidence": {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Confidence",
+          "type": "number"
+        }
+      },
+      "required": [
+        "label",
+        "confidence"
+      ],
+      "title": "CryReasonHint",
+      "type": "object"
+    },
+    "DangerousSoundDetection": {
+      "additionalProperties": false,
+      "properties": {
+        "confidence": {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Confidence",
+          "type": "number"
+        },
+        "clip_id": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Clip Id"
+        },
+        "snapshot_id": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Snapshot Id"
+        },
+        "kind": {
+          "const": "dangerous_sound",
+          "default": "dangerous_sound",
+          "title": "Kind",
+          "type": "string"
+        },
+        "label": {
+          "enum": [
+            "smoke_alarm",
+            "glass_break",
+            "bang",
+            "scream",
+            "siren",
+            "other"
+          ],
+          "title": "Label",
+          "type": "string"
+        },
+        "loudness_db": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Loudness Db"
+        }
+      },
+      "required": [
+        "confidence",
+        "label"
+      ],
+      "title": "DangerousSoundDetection",
+      "type": "object"
+    },
+    "DetectionEnvelope": {
+      "additionalProperties": false,
+      "properties": {
+        "schema_version": {
+          "const": "1.0",
+          "default": "1.0",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "id": {
+          "format": "uuid",
+          "title": "Id",
+          "type": "string"
+        },
+        "baby_id": {
+          "format": "uuid",
+          "title": "Baby Id",
+          "type": "string"
+        },
+        "device_id": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Device Id"
+        },
+        "source": {
+          "$ref": "#/$defs/Source"
+        },
+        "ts": {
+          "format": "date-time",
+          "title": "Ts",
+          "type": "string"
+        },
+        "type": {
+          "const": "detection",
+          "default": "detection",
+          "title": "Type",
+          "type": "string"
+        },
+        "payload": {
+          "discriminator": {
+            "mapping": {
+              "body": "#/$defs/BodyDetection",
+              "cough": "#/$defs/CoughDetection",
+              "cry": "#/$defs/CryDetection",
+              "dangerous_sound": "#/$defs/DangerousSoundDetection",
+              "device_health": "#/$defs/DeviceHealthDetection",
+              "hazard_object": "#/$defs/HazardObjectDetection",
+              "presence": "#/$defs/PresenceDetection",
+              "room_condition": "#/$defs/RoomConditionDetection",
+              "unknown_adult": "#/$defs/UnknownAdultDetection",
+              "zone": "#/$defs/ZoneDetection"
+            },
+            "propertyName": "kind"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/CryDetection"
+            },
+            {
+              "$ref": "#/$defs/CoughDetection"
+            },
+            {
+              "$ref": "#/$defs/ZoneDetection"
+            },
+            {
+              "$ref": "#/$defs/PresenceDetection"
+            },
+            {
+              "$ref": "#/$defs/UnknownAdultDetection"
+            },
+            {
+              "$ref": "#/$defs/HazardObjectDetection"
+            },
+            {
+              "$ref": "#/$defs/DangerousSoundDetection"
+            },
+            {
+              "$ref": "#/$defs/BodyDetection"
+            },
+            {
+              "$ref": "#/$defs/RoomConditionDetection"
+            },
+            {
+              "$ref": "#/$defs/DeviceHealthDetection"
+            }
+          ],
+          "title": "Payload"
+        }
+      },
+      "required": [
+        "baby_id",
+        "source",
+        "ts",
+        "payload"
+      ],
+      "title": "DetectionEnvelope",
+      "type": "object"
+    },
+    "DeviceHealthDetection": {
+      "additionalProperties": false,
+      "properties": {
+        "confidence": {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Confidence",
+          "type": "number"
+        },
+        "clip_id": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Clip Id"
+        },
+        "snapshot_id": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Snapshot Id"
+        },
+        "kind": {
+          "const": "device_health",
+          "default": "device_health",
+          "title": "Kind",
+          "type": "string"
+        },
+        "what": {
+          "enum": [
+            "camera_blocked",
+            "camera_ok",
+            "battery_low",
+            "unplugged",
+            "charging",
+            "overheating",
+            "storage_low",
+            "mic_muted"
+          ],
+          "title": "What",
+          "type": "string"
+        },
+        "battery_pct": {
+          "anyOf": [
+            {
+              "maximum": 100,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Battery Pct"
+        },
+        "temperature_c": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Temperature C"
+        },
+        "storage_free_mb": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Storage Free Mb"
+        }
+      },
+      "required": [
+        "confidence",
+        "what"
+      ],
+      "title": "DeviceHealthDetection",
+      "type": "object"
+    },
+    "DiaperLog": {
+      "additionalProperties": false,
+      "properties": {
+        "occurred_at": {
+          "description": "when it happened (may be earlier than the envelope ts)",
+          "format": "date-time",
+          "title": "Occurred At",
+          "type": "string"
+        },
+        "logged_by": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "user id; set by the backend from the login",
+          "title": "Logged By"
+        },
+        "note": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Note"
+        },
+        "photo_id": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Photo Id"
+        },
+        "kind": {
+          "const": "diaper",
+          "default": "diaper",
+          "title": "Kind",
+          "type": "string"
+        },
+        "wet": {
+          "title": "Wet",
+          "type": "boolean"
+        },
+        "dirty": {
+          "title": "Dirty",
+          "type": "boolean"
+        },
+        "stool_color": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/StoolColor"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "occurred_at",
+        "wet",
+        "dirty"
+      ],
+      "title": "DiaperLog",
+      "type": "object"
+    },
+    "FeedLog": {
+      "additionalProperties": false,
+      "properties": {
+        "occurred_at": {
+          "description": "when it happened (may be earlier than the envelope ts)",
+          "format": "date-time",
+          "title": "Occurred At",
+          "type": "string"
+        },
+        "logged_by": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "user id; set by the backend from the login",
+          "title": "Logged By"
+        },
+        "note": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Note"
+        },
+        "photo_id": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Photo Id"
+        },
+        "kind": {
+          "const": "feed",
+          "default": "feed",
+          "title": "Kind",
+          "type": "string"
+        },
+        "method": {
+          "enum": [
+            "breast",
+            "bottle",
+            "solids"
+          ],
+          "title": "Method",
+          "type": "string"
+        },
+        "side": {
+          "anyOf": [
+            {
+              "enum": [
+                "left",
+                "right",
+                "both"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Side"
+        },
+        "duration_min": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Duration Min"
+        },
+        "amount_ml": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Amount Ml"
+        },
+        "food": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Food"
+        }
+      },
+      "required": [
+        "occurred_at",
+        "method"
+      ],
+      "title": "FeedLog",
+      "type": "object"
+    },
+    "GrowthLog": {
+      "additionalProperties": false,
+      "properties": {
+        "occurred_at": {
+          "description": "when it happened (may be earlier than the envelope ts)",
+          "format": "date-time",
+          "title": "Occurred At",
+          "type": "string"
+        },
+        "logged_by": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "user id; set by the backend from the login",
+          "title": "Logged By"
+        },
+        "note": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Note"
+        },
+        "photo_id": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Photo Id"
+        },
+        "kind": {
+          "const": "growth",
+          "default": "growth",
+          "title": "Kind",
+          "type": "string"
+        },
+        "weight_kg": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Weight Kg"
+        },
+        "height_cm": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Height Cm"
+        },
+        "head_cm": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Head Cm"
+        }
+      },
+      "required": [
+        "occurred_at"
+      ],
+      "title": "GrowthLog",
+      "type": "object"
+    },
+    "HazardObjectDetection": {
+      "additionalProperties": false,
+      "properties": {
+        "confidence": {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Confidence",
+          "type": "number"
+        },
+        "clip_id": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Clip Id"
+        },
+        "snapshot_id": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Snapshot Id"
+        },
+        "kind": {
+          "const": "hazard_object",
+          "default": "hazard_object",
+          "title": "Kind",
+          "type": "string"
+        },
+        "label": {
+          "description": "e.g. knife, scissors, plastic_bag, coin, medicine",
+          "title": "Label",
+          "type": "string"
+        },
+        "distance": {
+          "anyOf": [
+            {
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "normalised distance to the baby",
+          "title": "Distance"
+        }
+      },
+      "required": [
+        "confidence",
+        "label"
+      ],
+      "title": "HazardObjectDetection",
+      "type": "object"
+    },
+    "Heartbeat": {
+      "additionalProperties": false,
+      "description": "Room-phone status, sent every 30 s.",
+      "properties": {
+        "battery_pct": {
+          "maximum": 100,
+          "minimum": 0,
+          "title": "Battery Pct",
+          "type": "number"
+        },
+        "charging": {
+          "title": "Charging",
+          "type": "boolean"
+        },
+        "temperature_c": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Temperature C"
+        },
+        "storage_free_mb": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Storage Free Mb"
+        },
+        "fps": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Fps"
+        },
+        "camera_ok": {
+          "default": true,
+          "title": "Camera Ok",
+          "type": "boolean"
+        },
+        "mic_ok": {
+          "default": true,
+          "title": "Mic Ok",
+          "type": "boolean"
+        },
+        "rewind_minutes": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "minutes of Rewind recording available",
+          "title": "Rewind Minutes"
+        },
+        "app_version": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "App Version"
+        },
+        "model_versions": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Model Versions",
+          "type": "object"
+        }
+      },
+      "required": [
+        "battery_pct",
+        "charging"
+      ],
+      "title": "Heartbeat",
+      "type": "object"
+    },
+    "HeartbeatEnvelope": {
+      "additionalProperties": false,
+      "properties": {
+        "schema_version": {
+          "const": "1.0",
+          "default": "1.0",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "id": {
+          "format": "uuid",
+          "title": "Id",
+          "type": "string"
+        },
+        "baby_id": {
+          "format": "uuid",
+          "title": "Baby Id",
+          "type": "string"
+        },
+        "device_id": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Device Id"
+        },
+        "source": {
+          "$ref": "#/$defs/Source"
+        },
+        "ts": {
+          "format": "date-time",
+          "title": "Ts",
+          "type": "string"
+        },
+        "type": {
+          "const": "heartbeat",
+          "default": "heartbeat",
+          "title": "Type",
+          "type": "string"
+        },
+        "payload": {
+          "$ref": "#/$defs/Heartbeat"
+        }
+      },
+      "required": [
+        "baby_id",
+        "source",
+        "ts",
+        "payload"
+      ],
+      "title": "HeartbeatEnvelope",
+      "type": "object"
+    },
+    "LiveStart": {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "const": "live_start",
+          "default": "live_start",
+          "title": "Action",
+          "type": "string"
+        },
+        "session_id": {
+          "title": "Session Id",
+          "type": "string"
+        },
+        "talk_back": {
+          "default": false,
+          "title": "Talk Back",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "session_id"
+      ],
+      "title": "LiveStart",
+      "type": "object"
+    },
+    "LiveStop": {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "const": "live_stop",
+          "default": "live_stop",
+          "title": "Action",
+          "type": "string"
+        },
+        "session_id": {
+          "title": "Session Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "session_id"
+      ],
+      "title": "LiveStop",
+      "type": "object"
+    },
+    "MedicineLog": {
+      "additionalProperties": false,
+      "properties": {
+        "occurred_at": {
+          "description": "when it happened (may be earlier than the envelope ts)",
+          "format": "date-time",
+          "title": "Occurred At",
+          "type": "string"
+        },
+        "logged_by": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "user id; set by the backend from the login",
+          "title": "Logged By"
+        },
+        "note": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Note"
+        },
+        "photo_id": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Photo Id"
+        },
+        "kind": {
+          "const": "medicine",
+          "default": "medicine",
+          "title": "Kind",
+          "type": "string"
+        },
+        "medicine_name": {
+          "title": "Medicine Name",
+          "type": "string"
+        },
+        "dose_id": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Dose Id"
+        },
+        "amount": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Amount"
+        },
+        "unit": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Unit"
+        },
+        "status": {
+          "default": "given",
+          "enum": [
+            "given",
+            "skipped",
+            "refused"
+          ],
+          "title": "Status",
+          "type": "string"
+        }
+      },
+      "required": [
+        "occurred_at",
+        "medicine_name"
+      ],
+      "title": "MedicineLog",
+      "type": "object"
+    },
+    "NightLight": {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "const": "night_light",
+          "default": "night_light",
+          "title": "Action",
+          "type": "string"
+        },
+        "on": {
+          "title": "On",
+          "type": "boolean"
+        },
+        "brightness": {
+          "default": 0.2,
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Brightness",
+          "type": "number"
+        }
+      },
+      "required": [
+        "on"
+      ],
+      "title": "NightLight",
+      "type": "object"
+    },
+    "PlaySound": {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "const": "play_sound",
+          "default": "play_sound",
+          "title": "Action",
+          "type": "string"
+        },
+        "sound": {
+          "enum": [
+            "lullaby",
+            "white_noise",
+            "shush",
+            "parent_voice",
+            "custom"
+          ],
+          "title": "Sound",
+          "type": "string"
+        },
+        "asset_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Asset Id"
+        },
+        "volume": {
+          "default": 0.6,
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Volume",
+          "type": "number"
+        },
+        "duration_s": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Duration S"
+        }
+      },
+      "required": [
+        "sound"
+      ],
+      "title": "PlaySound",
+      "type": "object"
+    },
+    "Point": {
+      "additionalProperties": false,
+      "properties": {
+        "x": {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "X",
+          "type": "number"
+        },
+        "y": {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Y",
+          "type": "number"
+        }
+      },
+      "required": [
+        "x",
+        "y"
+      ],
+      "title": "Point",
+      "type": "object"
+    },
+    "PresenceDetection": {
+      "additionalProperties": false,
+      "properties": {
+        "confidence": {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Confidence",
+          "type": "number"
+        },
+        "clip_id": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Clip Id"
+        },
+        "snapshot_id": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Snapshot Id"
+        },
+        "kind": {
+          "const": "presence",
+          "default": "presence",
+          "title": "Kind",
+          "type": "string"
+        },
+        "what": {
+          "enum": [
+            "out_of_view",
+            "back_in_view",
+            "out_of_cot",
+            "in_cot",
+            "baby_alone",
+            "adult_returned"
+          ],
+          "title": "What",
+          "type": "string"
+        },
+        "alone_seconds": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "set on baby_alone",
+          "title": "Alone Seconds"
+        }
+      },
+      "required": [
+        "confidence",
+        "what"
+      ],
+      "title": "PresenceDetection",
+      "type": "object"
+    },
+    "Quality": {
+      "additionalProperties": false,
+      "description": "How trustworthy the signals in a window are.",
+      "properties": {
+        "video": {
+          "description": "0 = unusable video, 1 = clear view",
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Video",
+          "type": "number"
+        },
+        "audio": {
+          "description": "0 = unusable audio, 1 = clean audio",
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Audio",
+          "type": "number"
+        },
+        "camera_blocked": {
+          "default": false,
+          "title": "Camera Blocked",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "video",
+        "audio"
+      ],
+      "title": "Quality",
+      "type": "object"
+    },
+    "Reading": {
+      "additionalProperties": false,
+      "description": "One-minute summary of every signal, produced continuously by the room phone.",
+      "properties": {
+        "window_start": {
+          "format": "date-time",
+          "title": "Window Start",
+          "type": "string"
+        },
+        "window_seconds": {
+          "default": 60,
+          "maximum": 3600,
+          "minimum": 1,
+          "title": "Window Seconds",
+          "type": "integer"
+        },
+        "cry_seconds": {
+          "description": "seconds of crying in the window",
+          "minimum": 0,
+          "title": "Cry Seconds",
+          "type": "number"
+        },
+        "cry_intensity": {
+          "anyOf": [
+            {
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cry Intensity"
+        },
+        "cough_count": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Cough Count",
+          "type": "integer"
+        },
+        "movement": {
+          "description": "mean motion energy of the baby",
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Movement",
+          "type": "number"
+        },
+        "sleep_state": {
+          "$ref": "#/$defs/SleepState"
+        },
+        "baby_in_view": {
+          "description": "share of the window the baby was visible",
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Baby In View",
+          "type": "number"
+        },
+        "baby_in_cot": {
+          "anyOf": [
+            {
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "share of the window inside the cot zone",
+          "title": "Baby In Cot"
+        },
+        "adult_present": {
+          "description": "share of the window an adult was in the room",
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Adult Present",
+          "type": "number"
+        },
+        "noise_db": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Noise Db"
+        },
+        "light_lux": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Light Lux"
+        },
+        "breathing_rpm": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "breaths per minute, only while asleep",
+          "title": "Breathing Rpm"
+        },
+        "pain_score": {
+          "anyOf": [
+            {
+              "maximum": 10,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Pain Score"
+        },
+        "quality": {
+          "$ref": "#/$defs/Quality"
+        }
+      },
+      "required": [
+        "window_start",
+        "cry_seconds",
+        "movement",
+        "sleep_state",
+        "baby_in_view",
+        "adult_present",
+        "quality"
+      ],
+      "title": "Reading",
+      "type": "object"
+    },
+    "ReadingEnvelope": {
+      "additionalProperties": false,
+      "properties": {
+        "schema_version": {
+          "const": "1.0",
+          "default": "1.0",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "id": {
+          "format": "uuid",
+          "title": "Id",
+          "type": "string"
+        },
+        "baby_id": {
+          "format": "uuid",
+          "title": "Baby Id",
+          "type": "string"
+        },
+        "device_id": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Device Id"
+        },
+        "source": {
+          "$ref": "#/$defs/Source"
+        },
+        "ts": {
+          "format": "date-time",
+          "title": "Ts",
+          "type": "string"
+        },
+        "type": {
+          "const": "reading",
+          "default": "reading",
+          "title": "Type",
+          "type": "string"
+        },
+        "payload": {
+          "$ref": "#/$defs/Reading"
+        }
+      },
+      "required": [
+        "baby_id",
+        "source",
+        "ts",
+        "payload"
+      ],
+      "title": "ReadingEnvelope",
+      "type": "object"
+    },
+    "RoomConditionDetection": {
+      "additionalProperties": false,
+      "properties": {
+        "confidence": {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Confidence",
+          "type": "number"
+        },
+        "clip_id": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Clip Id"
+        },
+        "snapshot_id": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Snapshot Id"
+        },
+        "kind": {
+          "const": "room_condition",
+          "default": "room_condition",
+          "title": "Kind",
+          "type": "string"
+        },
+        "what": {
+          "enum": [
+            "too_noisy",
+            "too_bright",
+            "too_dark",
+            "too_hot",
+            "too_cold",
+            "too_humid"
+          ],
+          "title": "What",
+          "type": "string"
+        },
+        "value": {
+          "title": "Value",
+          "type": "number"
+        },
+        "unit": {
+          "title": "Unit",
+          "type": "string"
+        }
+      },
+      "required": [
+        "confidence",
+        "what",
+        "value",
+        "unit"
+      ],
+      "title": "RoomConditionDetection",
+      "type": "object"
+    },
+    "SetZones": {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "const": "set_zones",
+          "default": "set_zones",
+          "title": "Action",
+          "type": "string"
+        },
+        "zones": {
+          "items": {
+            "$ref": "#/$defs/Zone"
+          },
+          "title": "Zones",
+          "type": "array"
+        }
+      },
+      "required": [
+        "zones"
+      ],
+      "title": "SetZones",
+      "type": "object"
+    },
+    "Severity": {
+      "enum": [
+        "info",
+        "watch",
+        "urgent",
+        "emergency"
+      ],
+      "title": "Severity",
+      "type": "string"
+    },
+    "SleepLog": {
+      "additionalProperties": false,
+      "properties": {
+        "occurred_at": {
+          "description": "when it happened (may be earlier than the envelope ts)",
+          "format": "date-time",
+          "title": "Occurred At",
+          "type": "string"
+        },
+        "logged_by": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "user id; set by the backend from the login",
+          "title": "Logged By"
+        },
+        "note": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Note"
+        },
+        "photo_id": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Photo Id"
+        },
+        "kind": {
+          "const": "sleep",
+          "default": "sleep",
+          "title": "Kind",
+          "type": "string"
+        },
+        "phase": {
+          "enum": [
+            "start",
+            "end"
+          ],
+          "title": "Phase",
+          "type": "string"
+        }
+      },
+      "required": [
+        "occurred_at",
+        "phase"
+      ],
+      "title": "SleepLog",
+      "type": "object"
+    },
+    "SleepState": {
+      "enum": [
+        "asleep",
+        "stirring",
+        "awake",
+        "unknown"
+      ],
+      "title": "SleepState",
+      "type": "string"
+    },
+    "Source": {
+      "enum": [
+        "room",
+        "family",
+        "doctor",
+        "engine",
+        "backend"
+      ],
+      "title": "Source",
+      "type": "string"
+    },
+    "StoolColor": {
+      "enum": [
+        "yellow",
+        "green",
+        "brown",
+        "black",
+        "red",
+        "white",
+        "other"
+      ],
+      "title": "StoolColor",
+      "type": "string"
+    },
+    "StopSound": {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "const": "stop_sound",
+          "default": "stop_sound",
+          "title": "Action",
+          "type": "string"
+        }
+      },
+      "title": "StopSound",
+      "type": "object"
+    },
+    "SymptomLog": {
+      "additionalProperties": false,
+      "properties": {
+        "occurred_at": {
+          "description": "when it happened (may be earlier than the envelope ts)",
+          "format": "date-time",
+          "title": "Occurred At",
+          "type": "string"
+        },
+        "logged_by": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "user id; set by the backend from the login",
+          "title": "Logged By"
+        },
+        "note": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Note"
+        },
+        "photo_id": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Photo Id"
+        },
+        "kind": {
+          "const": "symptom",
+          "default": "symptom",
+          "title": "Kind",
+          "type": "string"
+        },
+        "symptom": {
+          "enum": [
+            "vomit",
+            "loose_motion",
+            "rash",
+            "runny_nose",
+            "cough",
+            "fever",
+            "other"
+          ],
+          "title": "Symptom",
+          "type": "string"
+        }
+      },
+      "required": [
+        "occurred_at",
+        "symptom"
+      ],
+      "title": "SymptomLog",
+      "type": "object"
+    },
+    "TakeSnapshot": {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "const": "snapshot",
+          "default": "snapshot",
+          "title": "Action",
+          "type": "string"
+        }
+      },
+      "title": "TakeSnapshot",
+      "type": "object"
+    },
+    "TemperatureLog": {
+      "additionalProperties": false,
+      "properties": {
+        "occurred_at": {
+          "description": "when it happened (may be earlier than the envelope ts)",
+          "format": "date-time",
+          "title": "Occurred At",
+          "type": "string"
+        },
+        "logged_by": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "user id; set by the backend from the login",
+          "title": "Logged By"
+        },
+        "note": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Note"
+        },
+        "photo_id": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Photo Id"
+        },
+        "kind": {
+          "const": "temperature",
+          "default": "temperature",
+          "title": "Kind",
+          "type": "string"
+        },
+        "celsius": {
+          "maximum": 45,
+          "minimum": 30,
+          "title": "Celsius",
+          "type": "number"
+        },
+        "method": {
+          "default": "armpit",
+          "enum": [
+            "forehead",
+            "armpit",
+            "ear",
+            "rectal",
+            "other"
+          ],
+          "title": "Method",
+          "type": "string"
+        }
+      },
+      "required": [
+        "occurred_at",
+        "celsius"
+      ],
+      "title": "TemperatureLog",
+      "type": "object"
+    },
+    "UnknownAdultDetection": {
+      "additionalProperties": false,
+      "properties": {
+        "confidence": {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Confidence",
+          "type": "number"
+        },
+        "clip_id": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Clip Id"
+        },
+        "snapshot_id": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Snapshot Id"
+        },
+        "kind": {
+          "const": "unknown_adult",
+          "default": "unknown_adult",
+          "title": "Kind",
+          "type": "string"
+        },
+        "best_match_score": {
+          "anyOf": [
+            {
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "similarity to the closest registered face",
+          "title": "Best Match Score"
+        }
+      },
+      "required": [
+        "confidence"
+      ],
+      "title": "UnknownAdultDetection",
+      "type": "object"
+    },
+    "UseVideoSource": {
+      "additionalProperties": false,
+      "description": "Switch the room phone between the real camera and a recorded video (demo / testing).",
+      "properties": {
+        "action": {
+          "const": "use_video_source",
+          "default": "use_video_source",
+          "title": "Action",
+          "type": "string"
+        },
+        "source": {
+          "enum": [
+            "camera",
+            "file"
+          ],
+          "title": "Source",
+          "type": "string"
+        },
+        "file_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "File Name"
+        }
+      },
+      "required": [
+        "source"
+      ],
+      "title": "UseVideoSource",
+      "type": "object"
+    },
+    "Zone": {
+      "additionalProperties": false,
+      "properties": {
+        "zone_id": {
+          "title": "Zone Id",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "danger",
+            "cot"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "polygon": {
+          "items": {
+            "$ref": "#/$defs/Point"
+          },
+          "minItems": 3,
+          "title": "Polygon",
+          "type": "array"
+        }
+      },
+      "required": [
+        "zone_id",
+        "name",
+        "kind",
+        "polygon"
+      ],
+      "title": "Zone",
+      "type": "object"
+    },
+    "ZoneDetection": {
+      "additionalProperties": false,
+      "properties": {
+        "confidence": {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Confidence",
+          "type": "number"
+        },
+        "clip_id": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Clip Id"
+        },
+        "snapshot_id": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Snapshot Id"
+        },
+        "kind": {
+          "const": "zone",
+          "default": "zone",
+          "title": "Kind",
+          "type": "string"
+        },
+        "zone_id": {
+          "title": "Zone Id",
+          "type": "string"
+        },
+        "zone_name": {
+          "title": "Zone Name",
+          "type": "string"
+        },
+        "zone_kind": {
+          "enum": [
+            "danger",
+            "cot"
+          ],
+          "title": "Zone Kind",
+          "type": "string"
+        },
+        "transition": {
+          "enum": [
+            "enter",
+            "exit"
+          ],
+          "title": "Transition",
+          "type": "string"
+        }
+      },
+      "required": [
+        "confidence",
+        "zone_id",
+        "zone_name",
+        "zone_kind",
+        "transition"
+      ],
+      "title": "ZoneDetection",
+      "type": "object"
+    }
+  },
+  "discriminator": {
+    "mapping": {
+      "alert": "#/$defs/AlertEnvelope",
+      "alert_update": "#/$defs/AlertUpdateEnvelope",
+      "care_log": "#/$defs/CareLogEnvelope",
+      "command": "#/$defs/CommandEnvelope",
+      "detection": "#/$defs/DetectionEnvelope",
+      "heartbeat": "#/$defs/HeartbeatEnvelope",
+      "reading": "#/$defs/ReadingEnvelope"
+    },
+    "propertyName": "type"
+  },
+  "oneOf": [
+    {
+      "$ref": "#/$defs/ReadingEnvelope"
+    },
+    {
+      "$ref": "#/$defs/DetectionEnvelope"
+    },
+    {
+      "$ref": "#/$defs/HeartbeatEnvelope"
+    },
+    {
+      "$ref": "#/$defs/CareLogEnvelope"
+    },
+    {
+      "$ref": "#/$defs/AlertEnvelope"
+    },
+    {
+      "$ref": "#/$defs/AlertUpdateEnvelope"
+    },
+    {
+      "$ref": "#/$defs/CommandEnvelope"
+    }
+  ],
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "NOEMA Envelope v1"
+}

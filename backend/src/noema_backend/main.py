@@ -1,0 +1,57 @@
+from __future__ import annotations
+
+import logging
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+
+from noema_contract import SCHEMA_VERSION
+
+from .config import get_settings
+from .db import get_database
+from .hub import Hub
+from .notify import build_notifier
+from .routers import auth, babies, data, ws
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    await get_database().create_all()
+    yield
+
+
+def create_app() -> FastAPI:
+    settings = get_settings()
+    app = FastAPI(title="NOEMA backend", version="0.1.0", lifespan=lifespan)
+    app.state.hub = Hub()
+    app.state.notifier = build_notifier(settings.fcm_credentials)
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],  # doctor-web dev server
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+    for r in (auth.router, babies.router, data.router, ws.router):
+        app.include_router(r)
+
+    @app.get("/healthz", tags=["meta"])
+    async def healthz():
+        return {"ok": True, "contract": SCHEMA_VERSION, "database": "postgres" if settings.is_postgres else "sqlite"}
+
+    return app
+
+
+app = create_app()
+
+
+def run() -> None:
+    import uvicorn
+
+    logging.basicConfig(level=logging.INFO)
+    uvicorn.run("noema_backend.main:app", host="0.0.0.0", port=8000, reload=False)
+
+
+if __name__ == "__main__":
+    run()

@@ -1,0 +1,42 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+*.egg-info/
+
+# Local data
+*.db
+*.db-journal
+.env
+data/
+demo/out/
+
+# Secrets (never commit)
+*service-account*.json
+firebase-*.json
+google-services.json
+
+# Node
+node_modules/
+dist/
+
+# Android / Flutter
+.gradle/
+build/
+local.properties
+*.iml
+.idea/
+.dart_tool/
+
+# Media and models (large; keep out of git)
+assets/media/
+*.tflite
+*.onnx
+*.pt
+*.mp4
+*.wav
+
+# OS
+.DS_Store
+Thumbs.db

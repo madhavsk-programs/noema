@@ -1,0 +1,21 @@
+{
+  "schema_version": "1.0",
+  "id": "00000000-0000-4000-8000-000000000005",
+  "baby_id": "00000000-0000-4000-8000-0000000000a1",
+  "device_id": null,
+  "source": "family",
+  "ts": "2026-12-13T14:20:00+05:30",
+  "type": "care_log",
+  "payload": {
+    "occurred_at": "2026-12-13T14:15:00+05:30",
+    "logged_by": "00000000-0000-4000-8000-0000000000b1",
+    "note": null,
+    "photo_id": null,
+    "kind": "feed",
+    "method": "bottle",
+    "side": null,
+    "duration_min": null,
+    "amount_ml": 150.0,
+    "food": null
+  }
+}

@@ -1,0 +1,46 @@
+{
+  "schema_version": "1.0",
+  "id": "00000000-0000-4000-8000-000000000006",
+  "baby_id": "00000000-0000-4000-8000-0000000000a1",
+  "device_id": null,
+  "source": "engine",
+  "ts": "2026-12-13T14:12:00+05:30",
+  "type": "alert",
+  "payload": {
+    "alert_id": "00000000-0000-4000-8000-000000000060",
+    "severity": "urgent",
+    "category": "crying",
+    "title": "Unusual crying for Aarav",
+    "message": "Crying about twice his usual since 2 pm, moving more, nap missed. Please check on him.",
+    "reasons": [
+      {
+        "signal": "crying",
+        "observed": "8 min/hour",
+        "usual": "up to 4 min/hour",
+        "weight": 0.6
+      },
+      {
+        "signal": "movement",
+        "observed": "2x usual",
+        "usual": "calm after lunch",
+        "weight": 0.25
+      },
+      {
+        "signal": "nap",
+        "observed": "missed 1 pm nap",
+        "usual": "naps 1-2:30 pm",
+        "weight": 0.15
+      }
+    ],
+    "confidence": {
+      "level": "medium",
+      "score": 0.68
+    },
+    "recommended_action": "Check on him now.",
+    "source_event_ids": [
+      "00000000-0000-4000-8000-000000000002"
+    ],
+    "status": "open",
+    "escalation_level": 0
+  }
+}

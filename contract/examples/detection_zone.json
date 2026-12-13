@@ -1,0 +1,19 @@
+{
+  "schema_version": "1.0",
+  "id": "00000000-0000-4000-8000-000000000003",
+  "baby_id": "00000000-0000-4000-8000-0000000000a1",
+  "device_id": "00000000-0000-4000-8000-0000000000d1",
+  "source": "room",
+  "ts": "2026-12-13T14:05:00+05:30",
+  "type": "detection",
+  "payload": {
+    "confidence": 0.88,
+    "clip_id": null,
+    "snapshot_id": null,
+    "kind": "zone",
+    "zone_id": "z-bed-edge",
+    "zone_name": "Bed edge",
+    "zone_kind": "danger",
+    "transition": "enter"
+  }
+}
