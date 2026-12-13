@@ -18,6 +18,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Air
 import androidx.compose.material.icons.filled.Bedtime
+import androidx.compose.material.icons.filled.CropFree
+import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.HourglassEmpty
 import androidx.compose.material.icons.filled.Home
@@ -139,7 +141,7 @@ fun HomeScreen(nav: Navigator) {
             modifier = Modifier.padding(pad).fillMaxSize(),
         ) {
             when (tab) {
-                0 -> if (ui.role == "caregiver") CaregiverNow(ui) else NowTab(ui, nav, snackbar)
+                0 -> if (ui.role == "caregiver") CaregiverHome(ui) else NowTab(ui, nav, snackbar)
                 1 -> TimelineTab(ui)
                 else -> AlertsTab(ui, nav)
             }
@@ -156,6 +158,13 @@ private fun NowTab(ui: UiData, nav: Navigator, snackbar: SnackbarHostState) {
         items(ui.openAlerts.take(3), key = { it.optString("alert_id") }) { a ->
             AlertCard(a, compact = true) { nav.go(Screen.Clip(it)) }
         }
+        if (ui.can("view_care_logs")) item {
+            CareTodayCard(ui, onRoutine = { nav.go(Screen.Routine) }, onInsights = { nav.go(Screen.CareInsights) })
+        }
+        ui.insights?.let { ins ->
+            item { app.noema.family.ui.components.NextNapCard(ins) }
+            item { app.noema.family.ui.components.TodayVsUsualCard(ins) }
+        }
         if (ui.can("view_live")) {
             item { SectionTitle(stringResource(R.string.room_phones)) }
             items(ui.devices, key = { it.optString("id") }) { d -> DeviceCard(d, nav) }
@@ -164,6 +173,10 @@ private fun NowTab(ui: UiData, nav: Navigator, snackbar: SnackbarHostState) {
         if (ui.can("send_commands")) {
             item { SectionTitle(stringResource(R.string.soothe)) }
             item { SootheControls(snackbar) }
+        }
+        if (ui.can("view_timeline")) item {
+            SecondaryButton(stringResource(R.string.memories), { nav.go(Screen.Memories) },
+                Modifier.fillMaxWidth().padding(top = 16.dp), icon = Icons.Filled.PhotoLibrary)
         }
         if (ui.can("manage_devices")) item {
             SecondaryButton(stringResource(R.string.add_room_phone), { nav.go(Screen.Pair) },
@@ -187,6 +200,7 @@ private fun StatusCard(ui: UiData) {
     val detail = buildList {
         ui.babyRoom?.let { add(stringResource(R.string.in_room, it)) }
         if (r != null) add(if (adult) stringResource(R.string.someone_with, ui.babyName) else stringResource(R.string.no_adult))
+        r?.optDouble("breathing_rpm")?.takeIf { !it.isNaN() && it > 0 }?.let { add(stringResource(R.string.breathing_rpm, it.toInt())) }
         if (r != null) add(localTime(r.optString("ts")))
     }.joinToString(" · ")
     Card(
@@ -234,6 +248,9 @@ private fun DeviceCard(d: JSONObject, nav: Navigator) {
                 SecondaryButton(stringResource(R.string.rewind), { nav.go(Screen.Rewind(d.optString("id"), title)) },
                     Modifier.weight(1f), icon = Icons.Filled.History)
             }
+            if (AppState.ui.value.can("manage_devices")) SecondaryButton(stringResource(R.string.zones), {
+                nav.go(Screen.Zones(d.optString("id"), title))
+            }, Modifier.fillMaxWidth(), icon = Icons.Filled.CropFree, enabled = online)
         }
     }
 }
@@ -270,24 +287,6 @@ private fun SootheControls(snackbar: SnackbarHostState) {
 @Composable
 private fun SootheButton(label: String, icon: ImageVector, onClick: () -> Unit) =
     SecondaryButton(label, onClick, icon = icon)
-
-/** Caregivers (nanny, daycare): large, simple, alerts first. Care logging arrives in Phase 5. */
-@Composable
-private fun CaregiverNow(ui: UiData) {
-    LazyColumn(Modifier.fillMaxSize().padding(16.dp)) {
-        item {
-            Text(stringResource(R.string.caregiver_hello, ui.me?.optString("name") ?: ""),
-                style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-        }
-        if (ui.openAlerts.isEmpty()) item {
-            Card(colors = CardDefaults.cardColors(containerColor = Paper), modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
-                Text(stringResource(R.string.all_calm, ui.babyName), style = MaterialTheme.typography.headlineSmall,
-                    modifier = Modifier.padding(24.dp).semantics { liveRegion = LiveRegionMode.Polite })
-            }
-        }
-        items(ui.openAlerts, key = { it.optString("alert_id") }) { AlertCard(it) }
-    }
-}
 
 // ------------------------------------------------------------------ Alerts
 

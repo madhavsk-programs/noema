@@ -46,6 +46,13 @@ class VisionPipeline(
         fun onCameraBlocked(blocked: Boolean)
         fun onZone(zoneId: String, zoneName: String, zoneKind: String, entered: Boolean, confidence: Double)
         fun onHazard(label: String, distance: Double, confidence: Double)
+        /** out_of_view, back_in_view, out_of_cot, in_cot, baby_alone, adult_returned */
+        fun onPresence(what: String, confidence: Double, aloneSeconds: Double? = null)
+        /** sleep_start, wake, face_covered, face_visible, breathing_irregular, smile */
+        fun onBody(what: String, confidence: Double, breathingRpm: Double? = null)
+        fun onBreathing(rpm: Double, quality: Double)
+        fun onUnknownAdult(bestMatch: Double)
+        fun onEnrolled(name: String, samples: Int)
     }
 
     fun interface FrameSink { fun onFrame(frame: Frame) }
@@ -82,6 +89,45 @@ class VisionPipeline(
     private var brightSince = 0L
     private var blocked = false
 
+    // ---- Phase 3 perception
+    private val tracker = BabyTracker()
+    private var faces: FaceAnalyzer? = null
+    var known: KnownPeople? = null
+        private set
+    val sleep = SleepTracker { asleep -> listener.onBody(if (asleep) "sleep_start" else "wake", 0.8) }
+    private val breathing = BreathingEstimator()
+    @Volatile var aloneMinutes: Double = 5.0
+    @Volatile var breathingRpm: Double? = null
+        private set
+    private var babyBox: RectF? = null
+    private var lastFaceAt = 0L
+    private var lastBabyFaceAt = 0L
+    private var lastSmileAt = 0L
+    private var faceSignMax = 0
+    private var everSeen = false
+    private var outOfViewSent = false
+    private var outsideCotSince = 0L
+    private var insideCotSince = 0L
+    private var outOfCotSent = false
+    private var aloneSince = 0L
+    private var adultSince = 0L
+    private var aloneSent = false
+    private var coveredSent = false
+    private var recentMotion = 0.0
+    private var lastBreathEval = 0L
+    private var irregularStreak = 0
+    private var lastIrregularAt = 0L
+    private var unknownStreak = 0
+    private var lastUnknownAt = 0L
+    @Volatile private var enrollName: String? = null
+    private var enrollCount = 0
+
+    /** The highest FLACC-style face sign (0..2) seen since the last call (once a minute). */
+    fun takeFaceSign(): Int = synchronized(frameLock) { faceSignMax.also { faceSignMax = 0 } }
+
+    /** Learn a caregiver's face: they look at the room phone for a few seconds. */
+    fun startEnrolment(name: String) { enrollCount = 0; enrollName = name.trim() }
+
     data class Zone(val id: String, val name: String, val kind: String, val xs: DoubleArray, val ys: DoubleArray) {
         fun contains(x: Double, y: Double): Boolean {
             var inside = false
@@ -112,10 +158,13 @@ class VisionPipeline(
             ObjectDetector.ObjectDetectorOptions.builder()
                 .setBaseOptions(BaseOptions.builder().setModelAssetPath(MODEL).build())
                 .setRunningMode(RunningMode.IMAGE)
-                .setScoreThreshold(0.35f)
+                .setScoreThreshold(0.2f) // low scores are kept to bridge brief misses (tracker)
                 .setMaxResults(10)
                 .build(),
         )
+        faces = runCatching { FaceAnalyzer(context) }.onFailure { Log.w(TAG, "face analysis off", it) }.getOrNull()
+        known = runCatching { KnownPeople(context, File(context.filesDir, "known_people.json")) }
+            .onFailure { Log.w(TAG, "caregiver recognition off", it) }.getOrNull()
         useCamera()
     }
 
@@ -165,6 +214,8 @@ class VisionPipeline(
         runCatching { provider?.unbindAll() }
         executor.shutdown()
         detector?.close()
+        faces?.close()
+        known?.close()
     }
 
     private fun process(frame: Frame) = synchronized(frameLock) {
@@ -184,6 +235,10 @@ class VisionPipeline(
         prevGrid = grid
 
         updateBlocked(mean, std, now)
+        recentMotion = recentMotion * 0.9 + motion * 0.1
+        sleep.onMotion(motion, now)
+        sleep.evaluate(now)
+        trackBreathing(frame, motion, now)
 
         if (!blocked && now - lastDetectAt >= DETECT_EVERY_MS) {
             lastDetectAt = now
@@ -220,22 +275,39 @@ class VisionPipeline(
         val result = det.detect(BitmapImageBuilder(bmp).build())
         val w = bmp.width.toDouble()
         val h = bmp.height.toDouble()
-        val persons = ArrayList<RectF>()
-        val dolls = ArrayList<RectF>()
+        fun norm(r: RectF) = RectF((r.left / w).toFloat(), (r.top / h).toFloat(), (r.right / w).toFloat(), (r.bottom / h).toFloat())
+        fun area(r: RectF) = r.width() * r.height()
+        val persons = ArrayList<Pair<RectF, Float>>()
+        val dolls = ArrayList<Pair<RectF, Float>>()
         val hazards = ArrayList<Triple<String, RectF, Float>>()
         for (d in result.detections()) {
             val cat = d.categories().firstOrNull() ?: continue
             when (cat.categoryName()) {
-                "person" -> persons += d.boundingBox()
-                "teddy bear" -> dolls += d.boundingBox()
+                "person" -> persons += norm(d.boundingBox()) to cat.score()
+                "teddy bear" -> dolls += norm(d.boundingBox()) to cat.score()
                 "knife", "scissors" -> if (cat.score() >= 0.45f) hazards += Triple(cat.categoryName(), d.boundingBox(), cat.score())
             }
         }
-        // The baby: a doll/teddy if seen, otherwise the smallest person in view.
-        val baby = dolls.maxByOrNull { it.width() * it.height() } ?: persons.minByOrNull { it.width() * it.height() }
-        babyVisible = baby != null
-        adultPresent = persons.size >= 2 || (persons.isNotEmpty() && dolls.isNotEmpty())
-        babyCenter = baby?.let { it.centerX() / w to it.centerY() / h }
+        // Baby candidates in order of preference: a doll/teddy, then the smallest person.
+        val high = dolls.filter { it.second >= 0.35f }.sortedByDescending { area(it.first) } +
+            persons.filter { it.second >= 0.4f }.sortedBy { area(it.first) }
+        val low = (dolls + persons).filter { it.second < 0.35f }
+        val match = tracker.update(high.map { BabyTracker.Candidate(it.first, it.second) },
+            low.map { BabyTracker.Candidate(it.first, it.second) }, now)
+        babyBox = if (tracker.isLost(now)) null else tracker.box
+        babyVisible = babyBox != null && now - tracker.lastSeenMs < 1500
+        val bb = babyBox
+        // Adults: confident people who are not the tracked baby (and bigger than it).
+        adultPresent = persons.filter { it.second >= 0.4f }.any { (box, _) ->
+            bb == null || (BabyTracker.iou(box, bb) < 0.3f && area(box) > area(bb) * 1.2f) || match?.box?.let { area(box) > area(it) * 1.2f && BabyTracker.iou(box, it) < 0.3f } == true
+        }
+        babyCenter = bb?.let { it.centerX().toDouble() to it.centerY().toDouble() }
+
+        if (faces != null && now - lastFaceAt >= FACE_EVERY_MS) {
+            lastFaceAt = now
+            runCatching { analyzeFaces(bmp, now) }.onFailure { Log.w(TAG, "faces", it) }
+        }
+        updatePresence(now)
 
         babyCenter?.let { (bx, by) ->
             for (z in zones.filter { it.kind == "danger" }) {
@@ -261,6 +333,125 @@ class VisionPipeline(
             lastHazardAt[label] = now
             val dist = hypot(box.centerX() / w - center.first, box.centerY() / h - center.second).coerceIn(0.0, 1.0)
             listener.onHazard(label, dist, score.toDouble())
+        }
+    }
+
+    private fun analyzeFaces(bmp: Bitmap, now: Long) {
+        val all = faces!!.analyze(bmp)
+        val bb = babyBox
+        fun area(r: RectF) = r.width() * r.height()
+        val babyFace = if (bb != null) {
+            val grown = RectF(bb.left - 0.05f, bb.top - 0.05f, bb.right + 0.05f, bb.bottom + 0.05f)
+            all.filter { grown.contains(it.box.centerX(), it.box.centerY()) }.maxByOrNull { area(it.box) }
+        } else if (all.size == 1 && !adultPresent) all.first() else null
+        babyFace?.let { f ->
+            lastBabyFaceAt = now
+            sleep.onEyes(f.eyesClosed > 0.5, now)
+            faceSignMax = maxOf(faceSignMax, FaceAnalyzer.faceSign(f.grimace))
+            if (f.smile > 0.6 && f.eyesClosed < 0.4 && now - lastSmileAt > 10 * 60_000) {
+                lastSmileAt = now
+                listener.onBody("smile", f.smile.coerceIn(0.0, 1.0))
+            }
+        }
+        val adults = all.filter { it !== babyFace }
+        val k = known ?: return
+        enrollName?.let { name ->
+            val face = adults.maxByOrNull { area(it.box) } ?: all.maxByOrNull { area(it.box) } ?: return
+            k.embed(bmp, face.box)?.let { e ->
+                k.add(name, e)
+                enrollCount++
+                listener.onEnrolled(name, enrollCount)
+                if (enrollCount >= ENROL_SAMPLES) enrollName = null
+            }
+            return
+        }
+        if (k.isEmpty || adults.isEmpty()) { unknownStreak = 0; return }
+        val worst = adults.mapNotNull { f -> k.embed(bmp, f.box)?.let { k.bestMatch(it)?.second ?: 0.0 } }.minOrNull() ?: return
+        unknownStreak = if (worst < UNKNOWN_BELOW) unknownStreak + 1 else 0
+        if (unknownStreak >= 3 && now - lastUnknownAt > 10 * 60_000) {
+            lastUnknownAt = now
+            listener.onUnknownAdult(worst)
+        }
+    }
+
+    /** Out of view / back, out of the cot / back, baby alone / adult back, face covered / visible. */
+    private fun updatePresence(now: Long) {
+        if (tracker.confirmed) everSeen = true
+        val lost = tracker.isLost(now)
+        if (everSeen && lost && !blocked && !outOfViewSent) {
+            outOfViewSent = true
+            listener.onPresence("out_of_view", 0.8)
+        } else if (outOfViewSent && babyVisible) {
+            outOfViewSent = false
+            listener.onPresence("back_in_view", 0.85)
+        }
+
+        val cots = zones.filter { it.kind == "cot" }
+        val c = babyCenter
+        if (cots.isNotEmpty() && c != null && babyVisible) {
+            val inside = cots.any { it.contains(c.first, c.second) }
+            if (inside) { outsideCotSince = 0; if (insideCotSince == 0L) insideCotSince = now }
+            else { insideCotSince = 0; if (outsideCotSince == 0L) outsideCotSince = now }
+            if (!outOfCotSent && !inside && now - outsideCotSince > 5_000) {
+                outOfCotSent = true
+                listener.onPresence("out_of_cot", 0.8)
+            } else if (outOfCotSent && inside && now - insideCotSince > 3_000) {
+                outOfCotSent = false
+                listener.onPresence("in_cot", 0.85)
+            }
+        }
+
+        val awake = sleep.state == "awake" || sleep.state == "unknown"
+        if (adultPresent) {
+            aloneSince = 0
+            if (adultSince == 0L) adultSince = now
+            if (aloneSent && now - adultSince > 3_000) {
+                aloneSent = false
+                listener.onPresence("adult_returned", 0.85)
+            }
+        } else {
+            adultSince = 0
+            if (babyVisible && awake) {
+                if (aloneSince == 0L) aloneSince = now
+                if (!aloneSent && now - aloneSince >= aloneMinutes * 60_000) {
+                    aloneSent = true
+                    listener.onPresence("baby_alone", 0.8, (now - aloneSince) / 1000.0)
+                }
+            } else if (!babyVisible || !awake) aloneSince = 0
+        }
+
+        // Face covered: asleep, the face was seen in the last 3 min but not for 30 s, and very still.
+        if (faces != null && sleep.state == "asleep" && babyVisible && lastBabyFaceAt > 0) {
+            val unseen = now - lastBabyFaceAt
+            if (!coveredSent && unseen in 30_000..180_000 && recentMotion < 0.03) {
+                coveredSent = true
+                listener.onBody("face_covered", 0.6)
+            }
+        }
+        if (coveredSent && now - lastBabyFaceAt < 2_000) {
+            coveredSent = false
+            listener.onBody("face_visible", 0.9)
+        }
+    }
+
+    private fun trackBreathing(frame: Frame, motion: Double, now: Long) {
+        val bb = babyBox
+        if (sleep.state != "asleep" || bb == null || motion > 0.05) {
+            breathing.reset()
+            breathingRpm = null
+            return
+        }
+        breathing.sample(frame, uprightToSensor(chestRegion(bb), frame.rotation), now)
+        if (now - lastBreathEval < 5_000) return
+        lastBreathEval = now
+        val (rpm, q) = breathing.estimate() ?: return
+        if (q < 0.45) { breathingRpm = null; return }
+        breathingRpm = rpm
+        listener.onBreathing(rpm, q)
+        irregularStreak = if ((rpm < 20 || rpm > 70) && q > 0.6) irregularStreak + 1 else 0
+        if (irregularStreak >= 6 && now - lastIrregularAt > 10 * 60_000) {
+            lastIrregularAt = now
+            listener.onBody("breathing_irregular", 0.6, rpm)
         }
     }
 
@@ -299,6 +490,9 @@ class VisionPipeline(
         private const val TAG = "NoemaVision"
         const val MODEL = "efficientdet_lite0.tflite"
         private const val DETECT_EVERY_MS = 250L
+        private const val FACE_EVERY_MS = 330L
+        private const val ENROL_SAMPLES = 5
+        private const val UNKNOWN_BELOW = 0.55
 
         fun videosDir(context: Context): File =
             File(context.getExternalFilesDir(null), "videos").also { it.mkdirs() }

@@ -171,6 +171,22 @@ fun AlertCard(alert: JSONObject, compact: Boolean = false, onWatchClip: ((String
                     SecondaryButton(stringResource(R.string.watch_clip), { onWatchClip!!(clip) })
                 }
             }
+            if (!compact && ui.can("ack_alerts") && alert.optString("severity") != "info") {
+                var given by remember(alert.optString("alert_id")) { mutableStateOf<Boolean?>(null) }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(stringResource(R.string.was_this_useful), color = Muted, modifier = Modifier.weight(1f))
+                    androidx.compose.material3.FilterChip(given == true, {
+                        given = true; AppState.feedback(alert.optString("alert_id"), true)
+                    }, { Text("👍 " + stringResource(R.string.useful)) }, Modifier.heightIn(min = 48.dp))
+                    androidx.compose.material3.FilterChip(given == false, {
+                        given = false; AppState.feedback(alert.optString("alert_id"), false)
+                    }, { Text("👎 " + stringResource(R.string.not_useful)) }, Modifier.heightIn(min = 48.dp))
+                }
+            }
+            if (alert.optInt("escalation_level", 0) > 0 && open) {
+                Text(stringResource(R.string.escalated_step, alert.optInt("escalation_level")), color = app.noema.family.ui.Danger,
+                    fontWeight = FontWeight.SemiBold)
+            }
             if (open && ui.can("ack_alerts")) {
                 BigButton(stringResource(R.string.im_with_baby), { AppState.acknowledge(alert.optString("alert_id")) },
                     Modifier.fillMaxWidth())

@@ -74,7 +74,7 @@ async def upload_clip(
 
     baby = await session.get(Baby, device.baby_id)
     s = baby_settings(baby)
-    if info.kind == "snapshot" and not s.snapshots:
+    if info.kind in ("snapshot", "memory") and not s.snapshots:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "snapshots are turned off by the parents")
     if info.kind == "event" and not s.event_clips:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "event clips are turned off by the parents")

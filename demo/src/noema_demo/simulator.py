@@ -8,8 +8,12 @@ can be tested without a real phone.
 
 While running, type a letter + Enter:
     c  cry for 4 minutes (sends readings + cry start/end)     z  baby enters the "Bed edge" danger zone
-    a  baby alone (no adult)                                  o  out of cot
+    a  baby alone (no adult)                                  n  an adult comes back
+    o  out of cot                                             i  back in the cot
+    v  baby out of the camera's view                          r  back in view
     k  knife near the baby                                    s  smoke alarm
+    p  pain-like signs (face 2, cry 2, activity 1)            f  face covered while asleep
+    h  a smile (saved to Memories)                            x  someone not registered in the room
     b  camera blocked                                         u  camera OK again
     q  quit
 Readings are sent every `--minute` seconds (default 60; use e.g. 5 to speed time up).
@@ -88,8 +92,8 @@ class Room:
                                       "frames_analysed": self.frames, "bytes_sent": self.frames * 3,
                                       "app_version": "simulator", "model_versions": {"yolo": "sim", "cry": "sim"}})
 
-    URGENT = {"z", "k", "s", "a", "o"}
-    SNAPSHOT = {"c", "z", "k", "s", "a", "o"}
+    URGENT = {"z", "k", "s", "a", "o", "f", "x"}
+    SNAPSHOT = {"c", "z", "k", "s", "a", "o", "v", "p", "f", "x"}
 
     def action(self, key: str) -> list[dict]:
         if key == "c":
@@ -105,6 +109,25 @@ class Room:
                                     "confidence": 0.9})]
         if key == "o":
             return [self.detection({"kind": "presence", "what": "out_of_cot", "confidence": 0.88})]
+        if key == "i":
+            return [self.detection({"kind": "presence", "what": "in_cot", "confidence": 0.9})]
+        if key == "n":
+            self.adult_present = 0.9
+            return [self.detection({"kind": "presence", "what": "adult_returned", "confidence": 0.9})]
+        if key == "v":
+            return [self.detection({"kind": "presence", "what": "out_of_view", "confidence": 0.8})]
+        if key == "r":
+            return [self.detection({"kind": "presence", "what": "back_in_view", "confidence": 0.85})]
+        if key == "p":
+            return [self.detection({"kind": "body", "what": "pain_signs", "pain_score": 8.3,
+                                    "signs": {"face": 2, "cry": 2, "activity": 1}, "confidence": 0.7})]
+        if key == "f":
+            self.asleep = True
+            return [self.detection({"kind": "body", "what": "face_covered", "confidence": 0.6})]
+        if key == "h":
+            return [self.detection({"kind": "body", "what": "smile", "confidence": 0.8})]
+        if key == "x":
+            return [self.detection({"kind": "unknown_adult", "best_match_score": 0.31, "confidence": 0.7})]
         if key == "k":
             return [self.detection({"kind": "hazard_object", "label": "knife", "distance": 0.15,
                                     "confidence": 0.86})]
@@ -129,6 +152,8 @@ def _stdin_keys(loop: asyncio.AbstractEventLoop, queue: asyncio.Queue) -> None:
 SCRIPTS = {
     # (delay seconds, key)
     "demo": [(2, "c"), (8, "z"), (4, "k"), (4, "b"), (3, "u")],
+    # Phase 3: perception events, each followed by its "situation over" event
+    "perception": [(2, "v"), (3, "r"), (2, "a"), (3, "n"), (2, "p"), (2, "f"), (2, "h"), (2, "x"), (2, "o"), (3, "i")],
 }
 
 
@@ -166,6 +191,8 @@ async def run(base: str, token: str, baby_id: str, device_id: str, minute: float
             if snap_id:
                 await asyncio.to_thread(upload, base, token, "snapshot", TINY_JPEG, "image/jpeg",
                                         clip_id=snap_id, event_id=event_id)
+            if key == "h":
+                await asyncio.to_thread(upload, base, token, "memory", TINY_JPEG, "image/jpeg", event_id=event_id)
             if key in Room.URGENT:
                 await asyncio.to_thread(upload, base, token, "event", FAKE_MP4, "video/mp4", event_id=event_id)
 

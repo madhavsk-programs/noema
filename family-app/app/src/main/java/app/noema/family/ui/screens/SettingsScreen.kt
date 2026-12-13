@@ -55,6 +55,12 @@ fun SettingsScreen(onBack: () -> Unit, onLargeText: (Boolean) -> Unit) {
     var speak by remember { mutableStateOf(session.speakAlerts) }
     var large by remember { mutableStateOf(session.largeText) }
     var privacy by remember { mutableStateOf<JSONObject?>(null) }
+    var prefs by remember { mutableStateOf<JSONObject?>(null) }
+    LaunchedEffect(Unit) { prefs = runCatching { AppState.api!!.alertPrefs(ui.babyId) }.getOrNull() }
+    fun savePrefs(change: JSONObject.() -> Unit) = scope.launch {
+        val p = JSONObject((prefs ?: JSONObject()).toString()).apply(change)
+        prefs = runCatching { AppState.api!!.putAlertPrefs(ui.babyId, p) }.getOrDefault(prefs)
+    }
     var saveError by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) { if (ui.can("view_live")) privacy = runCatching { AppState.api!!.privacy(ui.babyId) }.getOrNull() }
 
@@ -72,6 +78,7 @@ fun SettingsScreen(onBack: () -> Unit, onLargeText: (Boolean) -> Unit) {
             ToggleRow(stringResource(R.string.speak_alerts), stringResource(R.string.speak_alerts_desc), speak) {
                 speak = it
                 session.speakAlerts = it
+                session.speakChosen = true
             }
             ToggleRow(stringResource(R.string.large_text), stringResource(R.string.large_text_desc), large) {
                 large = it
@@ -81,6 +88,37 @@ fun SettingsScreen(onBack: () -> Unit, onLargeText: (Boolean) -> Unit) {
             if (Build.VERSION.SDK_INT >= 33) SecondaryButton(stringResource(R.string.language), {
                 context.startActivity(Intent(Settings.ACTION_APP_LOCALE_SETTINGS, Uri.parse("package:${context.packageName}")))
             }, Modifier.fillMaxWidth().padding(vertical = 8.dp))
+
+            // ---------------- my alerts (this person only)
+            prefs?.let { p ->
+                SectionTitle(stringResource(R.string.my_alerts))
+                Text(stringResource(R.string.min_level), style = MaterialTheme.typography.titleMedium)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("watch" to R.string.level_watch, "urgent" to R.string.level_urgent, "emergency" to R.string.level_emergency)
+                        .forEach { (lvl, label) ->
+                            FilterChip(p.optString("min_severity", "watch") == lvl, { savePrefs { put("min_severity", lvl) } },
+                                { Text(stringResource(label)) }, Modifier.heightIn(min = 48.dp))
+                        }
+                }
+                val quiet = !p.isNull("quiet_start") && p.optString("quiet_start").isNotBlank()
+                ToggleRow(stringResource(R.string.quiet_hours), stringResource(R.string.quiet_hours_desc), quiet) { on ->
+                    savePrefs {
+                        if (on) { put("quiet_start", "22:00"); put("quiet_end", "06:30") }
+                        else { put("quiet_start", JSONObject.NULL); put("quiet_end", JSONObject.NULL) }
+                    }
+                }
+                val muted = p.optJSONArray("muted")?.let { a -> List(a.length()) { a.getString(it) } } ?: emptyList()
+                Text(stringResource(R.string.muted_title), style = MaterialTheme.typography.titleMedium)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("room" to R.string.cat_room, "device" to R.string.cat_device, "soothe" to R.string.cat_soothe,
+                        "crying" to R.string.cat_crying).forEach { (cat, label) ->
+                        FilterChip(cat in muted, {
+                            val next = if (cat in muted) muted - cat else muted + cat
+                            savePrefs { put("muted", org.json.JSONArray(next)) }
+                        }, { Text(stringResource(label)) }, Modifier.heightIn(min = 48.dp))
+                    }
+                }
+            }
 
             // ---------------- privacy & recording
             ui.settings?.let { s ->
@@ -98,6 +136,36 @@ fun SettingsScreen(onBack: () -> Unit, onLargeText: (Boolean) -> Unit) {
                         FilterChip(selected = s.optDouble("rewind_hours", 4.0).toInt() == h, enabled = canEdit,
                             onClick = { save { put("rewind_hours", h) } },
                             label = { Text(if (h == 0) stringResource(R.string.off) else stringResource(R.string.hours, h)) },
+                            modifier = Modifier.heightIn(min = 48.dp))
+                    }
+                }
+                SectionTitle(stringResource(R.string.family_settings))
+                ToggleRow(stringResource(R.string.auto_soothe), stringResource(R.string.auto_soothe_desc),
+                    s.optBoolean("auto_soothe", false), enabled = canEdit) { v -> save { put("auto_soothe", v) } }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("lullaby" to R.string.lullaby, "white_noise" to R.string.white_noise, "shush" to R.string.shush).forEach { (snd, label) ->
+                        FilterChip(s.optString("soothe_sound", "lullaby") == snd, { save { put("soothe_sound", snd) } },
+                            { Text(stringResource(label)) }, Modifier.heightIn(min = 48.dp), enabled = canEdit)
+                    }
+                }
+                Text(stringResource(R.string.escalation_title), style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.padding(top = 12.dp))
+                Text(stringResource(R.string.escalation_desc), color = Muted)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(30, 60, 120, 300).forEach { sec ->
+                        FilterChip(s.optInt("escalation_seconds", 120) == sec, { save { put("escalation_seconds", sec) } },
+                            { Text(if (sec < 60) stringResource(R.string.seconds_demo, sec) else stringResource(R.string.minutes, sec / 60)) },
+                            Modifier.heightIn(min = 48.dp), enabled = canEdit)
+                    }
+                }
+                Text(stringResource(R.string.alone_title), style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.padding(top = 12.dp))
+                Text(stringResource(R.string.alone_desc), color = Muted)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(0.5, 1.0, 2.0, 5.0, 10.0, 15.0).forEach { m ->
+                        FilterChip(selected = s.optDouble("alone_minutes", 5.0) == m, enabled = canEdit,
+                            onClick = { save { put("alone_minutes", m) } },
+                            label = { Text(if (m < 1) stringResource(R.string.seconds_demo, (m * 60).toInt()) else stringResource(R.string.minutes, m.toInt())) },
                             modifier = Modifier.heightIn(min = 48.dp))
                     }
                 }

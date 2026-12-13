@@ -17,6 +17,7 @@
     "reason_hint": {
       "label": "tired",
       "confidence": 0.55
-    }
+    },
+    "pitch_hz": null
   }
 }

@@ -52,6 +52,8 @@ import app.noema.family.ui.screens.ClipScreen
 import app.noema.family.ui.screens.HomeScreen
 import app.noema.family.ui.screens.LiveScreen
 import app.noema.family.ui.screens.LoginScreen
+import app.noema.family.ui.screens.MemoriesScreen
+import app.noema.family.ui.screens.ZonesScreen
 import app.noema.family.ui.screens.PairScreen
 import app.noema.family.ui.screens.RewindScreen
 import app.noema.family.ui.screens.SettingsScreen
@@ -64,6 +66,10 @@ sealed interface Screen {
     data class Live(val deviceId: String, val title: String) : Screen
     data class Rewind(val deviceId: String, val title: String) : Screen
     data class Clip(val clipId: String) : Screen
+    data class Zones(val deviceId: String, val title: String) : Screen
+    data object Memories : Screen
+    data object Routine : Screen
+    data object CareInsights : Screen
     data object Pair : Screen
     data object Settings : Screen
 }
@@ -104,6 +110,10 @@ private fun App() {
                     is Screen.Live -> LiveScreen(s.deviceId, s.title) { nav.back() }
                     is Screen.Rewind -> RewindScreen(s.deviceId, s.title) { nav.back() }
                     is Screen.Clip -> ClipScreen(s.clipId) { nav.back() }
+                    is Screen.Zones -> ZonesScreen(s.deviceId, s.title) { nav.back() }
+                    Screen.Memories -> MemoriesScreen { nav.back() }
+                    Screen.Routine -> app.noema.family.ui.screens.RoutineScreen { nav.back() }
+                    Screen.CareInsights -> app.noema.family.ui.screens.CareInsightsScreen { nav.back() }
                     Screen.Pair -> PairScreen { nav.back() }
                     Screen.Settings -> SettingsScreen(onBack = { nav.back() }, onLargeText = { largeText = it })
                 }

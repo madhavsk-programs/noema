@@ -27,7 +27,7 @@ from noema_contract.models import (
 
 from . import engine
 from .hub import Hub
-from .models import Alert, AlertAction, CareLog, Device, Event, Membership, PushToken, Reading
+from .models import Alert, AlertAction, CareLog, Device, Event, Reading
 from .notify import Notifier, PushMessage
 from .roles import Perm
 
@@ -184,29 +184,22 @@ async def ingest(session: AsyncSession, env: Envelope, fan: Fanout) -> bool:
     await fan.hub.broadcast(env.baby_id, env.model_dump(mode="json"), LIVE_PERM[env.type])
 
     if env.type != "alert":
-        for alert_env in await engine.on_envelope(session, env):
-            await ingest(session, alert_env, fan)
+        for derived in await engine.on_envelope(session, env):  # alerts, alert updates, auto-soothe commands
+            if isinstance(derived, CommandEnvelope):
+                await forward_command(session, derived, fan.hub)
+            else:
+                await ingest(session, derived, fan)
     else:
         await push_alert(session, env, fan)
     return True
 
 
 async def push_alert(session: AsyncSession, env: AlertEnvelope, fan: Fanout) -> None:
-    a = env.payload
-    if a.severity == Severity.info:
-        return
-    rows = await session.execute(
-        select(PushToken.token)
-        .join(Membership, Membership.user_id == PushToken.user_id)
-        .where(Membership.baby_id == env.baby_id)
-    )
-    tokens = [t for (t,) in rows.all()]
-    await fan.notifier.send(PushMessage(
-        tokens=tokens, title=a.title, body=a.message,
-        data={"alert_id": str(a.alert_id), "baby_id": str(env.baby_id), "severity": a.severity.value},
-        urgent=a.severity in (Severity.urgent, Severity.emergency),
-    ))
-    fan.pushed.append(str(a.alert_id))
+    from .alerting import push_alert as route
+
+    await route(session, env, fan.notifier)
+    if env.payload.severity.value != "info":
+        fan.pushed.append(str(env.payload.alert_id))
 
 
 async def forward_command(session: AsyncSession, env: CommandEnvelope, hub: Hub) -> int:

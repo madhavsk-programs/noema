@@ -68,6 +68,7 @@ class Membership(Base):
     baby_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("babies.id", ondelete="CASCADE"), index=True)
     role: Mapped[str] = mapped_column(String(20))
     escalation_order: Mapped[int] = mapped_column(Integer, default=0)
+    prefs: Mapped[dict] = mapped_column(JSON, default=dict)  # this person's alert settings (quiet hours, ...)
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
 
 
@@ -172,6 +173,7 @@ class Alert(Base):
     clip_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, nullable=True)
     status: Mapped[str] = mapped_column(String(15), default="open")
     escalation_level: Mapped[int] = mapped_column(Integer, default=0)
+    followup_at: Mapped[datetime | None] = mapped_column(nullable=True)  # "not settling" check done
     updated_at: Mapped[datetime] = mapped_column(default=utcnow)
 
 
@@ -204,6 +206,31 @@ class Clip(Base):
     size_bytes: Mapped[int] = mapped_column(Integer)
     path: Mapped[str] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+
+class RoutineItem(Base):
+    """A step in the baby's day, set by the parents (e.g. 14:00 Bottle 150 ml)."""
+
+    __tablename__ = "routine_items"
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    baby_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("babies.id", ondelete="CASCADE"), index=True)
+    time_of_day: Mapped[str] = mapped_column(String(5))          # "14:00", local time
+    kind: Mapped[str] = mapped_column(String(15))                # feed | diaper | nap | medicine | bath | play | custom
+    title: Mapped[str] = mapped_column(String(120))
+    details: Mapped[str | None] = mapped_column(Text)            # e.g. "150 ml formula", "5 ml Calpol"
+    days: Mapped[list] = mapped_column(default=list)             # 0=Mon .. 6=Sun; empty = every day
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+
+class RoutinePrompt(Base):
+    """When a routine step was announced / reported missed on a given day (so it happens once)."""
+
+    __tablename__ = "routine_prompts"
+    item_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("routine_items.id", ondelete="CASCADE"), primary_key=True)
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
+    prompted_at: Mapped[datetime | None] = mapped_column(nullable=True)
+    missed_at: Mapped[datetime | None] = mapped_column(nullable=True)
 
 
 class Medicine(Base):

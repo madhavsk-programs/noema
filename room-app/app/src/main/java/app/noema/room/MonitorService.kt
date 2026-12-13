@@ -61,6 +61,11 @@ data class MonitorState(
     val videoBytesUploaded: Long = 0,
     val imageBytesUploaded: Long = 0,
     val outboxWaiting: Long = 0,
+    val sleepState: String = "unknown",
+    val breathingRpm: Double? = null,
+    val painScore: Double? = null,
+    val caregivers: List<String> = emptyList(),
+    val enrolling: String? = null,
     val recent: List<String> = emptyList(),
 )
 
@@ -85,6 +90,8 @@ class MonitorService : LifecycleService(), SoundWatcher.Listener, VisionPipeline
     private var lightSensor: SensorEventListener? = null
     private var lastCharging: Boolean? = null
     private var batteryLowSent = false
+    private var painMinutes = 0
+    private var lastPainAt = 0L
     private var noisyMinutes = 0
     private var brightMinutes = 0
     private val lastCondition = HashMap<String, Long>()
@@ -118,6 +125,7 @@ class MonitorService : LifecycleService(), SoundWatcher.Listener, VisionPipeline
         sound = SoundWatcher(this, this).also { it.pcmTap = recorder::onAudio }
         vision = VisionPipeline(this, this, this).also {
             it.zones = VisionPipeline.Zone.parse(prefs.zones())
+            it.aloneMinutes = prefs.aloneMinutes.toDouble()
             it.sinks += live
             it.sinks += recorder
         }
@@ -126,7 +134,8 @@ class MonitorService : LifecycleService(), SoundWatcher.Listener, VisionPipeline
         sound.start()
         vision.start()
         startLightSensor()
-        _state.update { it.copy(running = true) }
+        instance = this
+        _state.update { it.copy(running = true, caregivers = vision.known?.names ?: emptyList()) }
         log("Monitoring started")
 
         lifecycleScope.launch(Dispatchers.Default) { minuteLoop() }
@@ -134,6 +143,7 @@ class MonitorService : LifecycleService(), SoundWatcher.Listener, VisionPipeline
     }
 
     override fun onDestroy() {
+        instance = null
         _state.update { MonitorState() }
         if (::vision.isInitialized) vision.stop()
         if (::sound.isInitialized) sound.stop()
@@ -162,11 +172,43 @@ class MonitorService : LifecycleService(), SoundWatcher.Listener, VisionPipeline
             val nextMinute = now.truncatedTo(ChronoUnit.MINUTES).plus(1, ChronoUnit.MINUTES)
             delay(nextMinute.toEpochMilli() - now.toEpochMilli())
             val windowStart = nextMinute.minus(1, ChronoUnit.MINUTES)
-            val reading = aggregator.takeReading(windowStart)
+            val pain = painScore()
+            val reading = aggregator.takeReading(windowStart, vision.sleep.state, pain?.first)
             backend.send(env.envelope("reading", reading, ts = nextMinute))
             checkRoomConditions(reading)
             refreshCounters()
         }
+    }
+
+    /**
+     * Pain-like signs for the last minute, FLACC-inspired: face (grimace), cry (strength and
+     * continuity) and activity (restless movement), each 0..2, scaled to 0..10. Needs the baby
+     * in view. Two minutes at 5+ -> a pain_signs detection with the breakdown and a photo.
+     * Signs often seen with pain or discomfort, not a diagnosis.
+     */
+    private fun painScore(): Pair<Double, Map<String, Int>>? {
+        val face = vision.takeFaceSign()
+        if (!_state.value.babyVisible) { painMinutes = 0; return null }
+        val (cry, intensity) = aggregator.cryNow()
+        val move = aggregator.movementNow()
+        val signs = mapOf(
+            "face" to face,
+            "cry" to when { cry >= 40 && intensity >= 0.6 -> 2; cry >= 10 -> 1; else -> 0 },
+            "activity" to when { move >= 0.45 -> 2; move >= 0.2 -> 1; else -> 0 },
+        )
+        val score = signs.values.sum() / 6.0 * 10
+        painMinutes = if (score >= 5) painMinutes + 1 else 0
+        val now = System.currentTimeMillis()
+        if (painMinutes >= 2 && now - lastPainAt > 15 * 60_000) {
+            lastPainAt = now
+            val e = env.detection("body", 0.7, mapOf("what" to "pain_signs", "pain_score" to Math.round(score * 10) / 10.0,
+                "signs" to JSONObject(signs.mapValues { it.value.toDouble() })))
+            uploader.snapshot(vision.lastBitmap, e.getString("id"))?.let { e.getJSONObject("payload").put("snapshot_id", it) }
+            backend.send(e)
+            log("Pain-like signs (${score.toInt()}/10)")
+        }
+        _state.update { it.copy(painScore = score) }
+        return score to signs
     }
 
     /** Too noisy or too bright for 2+ minutes while the baby sleeps -> room_condition (max once per 30 min). */
@@ -205,6 +247,8 @@ class MonitorService : LifecycleService(), SoundWatcher.Listener, VisionPipeline
             imageBytesUploaded = uploader.imageBytesUploaded.get(),
             outboxWaiting = outbox.size(),
             source = vision.source,
+            sleepState = vision.sleep.state,
+            breathingRpm = vision.breathingRpm,
         )
     }
 
@@ -245,18 +289,20 @@ class MonitorService : LifecycleService(), SoundWatcher.Listener, VisionPipeline
 
     // ------------------------------------------------------------ detectors
 
-    override fun onWindow(seconds: Double, isCry: Boolean, cryScore: Double, decibels: Double) =
+    override fun onWindow(seconds: Double, isCry: Boolean, cryScore: Double, decibels: Double) {
         aggregator.addAudio(seconds, isCry, cryScore, decibels)
+        if (isCry) vision.sleep.onCry(System.currentTimeMillis())
+    }
 
-    override fun onCryStart(score: Double) {
+    override fun onCryStart(score: Double, pitchHz: Double?) {
         _state.update { it.copy(crying = true) }
-        detect("cry", score, "phase" to "start", "intensity" to score.coerceIn(0.0, 1.0), snapshot = true)
+        detect("cry", score, "phase" to "start", "intensity" to score.coerceIn(0.0, 1.0), "pitch_hz" to pitchHz, snapshot = true)
         log("Crying started")
     }
 
-    override fun onCryEnd(durationSeconds: Double, meanScore: Double) {
+    override fun onCryEnd(durationSeconds: Double, meanScore: Double, pitchHz: Double?) {
         _state.update { it.copy(crying = false) }
-        detect("cry", meanScore.coerceAtLeast(0.5), "phase" to "end", "duration_s" to durationSeconds)
+        detect("cry", meanScore.coerceAtLeast(0.5), "phase" to "end", "duration_s" to durationSeconds, "pitch_hz" to pitchHz)
         log("Crying stopped after ${durationSeconds.toInt()} s")
     }
 
@@ -291,6 +337,42 @@ class MonitorService : LifecycleService(), SoundWatcher.Listener, VisionPipeline
     override fun onHazard(label: String, distance: Double, confidence: Double) {
         detect("hazard_object", confidence, "label" to label, "distance" to distance, snapshot = true, clip = true)
         log("Saw a $label near the baby")
+    }
+
+    override fun onPresence(what: String, confidence: Double, aloneSeconds: Double?) {
+        val important = what in setOf("out_of_view", "out_of_cot", "baby_alone")
+        detect("presence", confidence, "what" to what, "alone_seconds" to aloneSeconds,
+            snapshot = important, clip = what == "baby_alone" || what == "out_of_cot")
+        log(what.replace('_', ' ').replaceFirstChar { it.uppercase() })
+    }
+
+    override fun onBody(what: String, confidence: Double, breathingRpm: Double?) {
+        if (what == "smile") {
+            val e = env.detection("body", confidence, mapOf("what" to "smile"))
+            uploader.memory(vision.lastBitmap, e.getString("id"))
+            backend.send(e)
+            log("Smile saved to Memories")
+            return
+        }
+        detect("body", confidence, "what" to what, "breathing_rpm" to breathingRpm,
+            snapshot = what == "face_covered" || what == "breathing_irregular", clip = what == "face_covered")
+        log(what.replace('_', ' ').replaceFirstChar { it.uppercase() })
+    }
+
+    override fun onBreathing(rpm: Double, quality: Double) {
+        aggregator.addBreathing(rpm)
+        _state.update { it.copy(breathingRpm = rpm) }
+    }
+
+    override fun onUnknownAdult(bestMatch: Double) {
+        detect("unknown_adult", 0.7, "best_match_score" to bestMatch.coerceIn(0.0, 1.0), snapshot = true, clip = true)
+        log("Someone not registered is in the room")
+    }
+
+    override fun onEnrolled(name: String, samples: Int) {
+        val done = samples >= 5
+        _state.update { it.copy(enrolling = if (done) null else name, caregivers = vision.known?.names ?: emptyList()) }
+        if (done) log("$name registered as a caregiver")
     }
 
     /** Sends a detection. Optionally attaches a snapshot and/or marks the minute for an event clip (if allowed). */
@@ -368,6 +450,8 @@ class MonitorService : LifecycleService(), SoundWatcher.Listener, VisionPipeline
         prefs.snapshots = s.optBoolean("snapshots", true)
         prefs.eventClips = s.optBoolean("event_clips", false)
         prefs.rewindHours = s.optDouble("rewind_hours", 4.0).toFloat()
+        prefs.aloneMinutes = s.optDouble("alone_minutes", 5.0).toFloat()
+        vision.aloneMinutes = prefs.aloneMinutes.toDouble()
         uploader.snapshotsEnabled = prefs.snapshots
         uploader.eventClipsEnabled = prefs.eventClips
         recorder.keepHours = prefs.rewindHours.toDouble()
@@ -426,6 +510,22 @@ class MonitorService : LifecycleService(), SoundWatcher.Listener, VisionPipeline
         private const val BRIGHT_LUX = 60.0
         private val _state = MutableStateFlow(MonitorState())
         val state: StateFlow<MonitorState> = _state
+        @Volatile private var instance: MonitorService? = null
+
+        /** Register a caregiver: they look at the room phone for a few seconds (monitoring must be on). */
+        fun enroll(name: String): Boolean {
+            val s = instance ?: return false
+            if (s.vision.known == null || name.isBlank()) return false
+            s.vision.startEnrolment(name)
+            _state.update { it.copy(enrolling = name) }
+            return true
+        }
+
+        fun forget(name: String) {
+            val s = instance ?: return
+            s.vision.known?.remove(name)
+            _state.update { it.copy(caregivers = s.vision.known?.names ?: emptyList()) }
+        }
 
         fun start(context: Context) {
             context.startForegroundService(Intent(context, MonitorService::class.java))

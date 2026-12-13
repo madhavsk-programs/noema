@@ -14,10 +14,10 @@ A spare Android phone becomes an AI room monitor that learns one baby's normal a
 | Folder | What | Status |
 |---|---|---|
 | `contract/` | Event contract shared by everything (Python source → JSON Schema) | Phase 0 ✅ |
-| `backend/` | FastAPI API, event intake, WebSockets, roles, push, engine hook | Phase 0 ✅ |
+| `backend/` | FastAPI API, event intake, WebSockets, roles, push, NOEMA engine (personal baseline, escalation), daily care | Phases 0–5 ✅ |
 | `demo/` | Demo family + a week of realistic history for Aarav | Phase 0 ✅ |
-| `room-app/` | Room phone app (Kotlin) | Phase 1–2 ✅ builds, not yet tested on a phone |
-| `family-app/` | Parent, grandparent and caregiver app (Kotlin + Compose, accessibility first) | Phase 1–2 ✅ builds, not yet tested on a phone |
+| `room-app/` | Room phone app (Kotlin) | Phases 1–4 ✅ builds, not yet tested on a phone |
+| `family-app/` | Parent, grandparent and caregiver app (Kotlin + Compose, accessibility first) | Phases 1–5 ✅ builds, not yet tested on a phone |
 | `ml/` | On-phone model training and export | Phase 1+ |
 | `reasoner/` | NOEMA-Reasoner dataset and Adaption training | Phase 7 (dataset can start now) |
 | `doctor-web/` | Doctor dashboard (React) | Phase 8 |
@@ -41,6 +41,7 @@ Simulate room phones (no real phone needed):
 ```
 uv run python -m noema_demo.simulator --minute 5
 uv run python -m noema_demo.simulator --phone kitchen
+uv run python -m noema_demo.simulator --script perception --minute 2
 ```
 
 Build the Android apps (JDK 17+, Android SDK in `C:\Android\sdk`):

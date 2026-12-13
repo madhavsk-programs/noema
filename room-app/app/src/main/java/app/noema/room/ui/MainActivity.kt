@@ -247,6 +247,8 @@ private fun MonitorScreen(onDim: (Float?) -> Unit, onSetup: () -> Unit, onUnpair
             colors = ButtonDefaults.buttonColors(containerColor = Orange, contentColor = Ink)) {
             Text("Dim the screen (keeps monitoring)")
         }
+        BodyLine(state)
+        CaregiverPanel(state)
         PrivacyPanel(state)
         Text("Recent", color = Cream.copy(alpha = 0.7f))
         LazyColumn(Modifier.weight(1f)) {
@@ -258,6 +260,44 @@ private fun MonitorScreen(onDim: (Float?) -> Unit, onSetup: () -> Unit, onUnpair
             }
             OutlinedButton(onClick = onSetup) { Text("Setup") }
             OutlinedButton(onClick = onUnpair) { Text("Unpair") }
+        }
+    }
+}
+
+@Composable
+private fun BodyLine(s: MonitorState) {
+    val parts = buildList {
+        add("Sleep: ${s.sleepState}")
+        s.breathingRpm?.let { add("Breathing ~${it.toInt()}/min") }
+        s.painScore?.let { add("Pain-like signs ${it.toInt()}/10") }
+    }
+    Text(parts.joinToString("  ·  "), color = Cream, fontSize = 15.sp)
+}
+
+/** Register the family's caregivers so NOEMA can tell when someone else is in the room. */
+@Composable
+private fun CaregiverPanel(s: MonitorState) {
+    var name by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf<String?>(null) }
+    Column(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(Color(0xFF221D1A)).padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text("Caregivers", color = Orange, fontWeight = FontWeight.Bold)
+        if (s.caregivers.isEmpty()) Text("No one registered yet, so the unknown-person alert is off.", color = Cream, fontSize = 14.sp)
+        s.caregivers.forEach { n ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(n, color = Cream, modifier = Modifier.weight(1f))
+                OutlinedButton(onClick = { MonitorService.forget(n) }) { Text("Remove") }
+            }
+        }
+        if (s.enrolling != null) {
+            Text("${s.enrolling}: look at this phone for a few seconds…", color = Orange)
+        } else {
+            OutlinedTextField(name, { name = it }, label = { Text("Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedButton(onClick = {
+                error = if (MonitorService.enroll(name)) null else "Start monitoring first, then try again."
+                name = ""
+            }, enabled = name.isNotBlank()) { Text("Register this person") }
+            error?.let { Text(it, color = Color(0xFFFF8A80), fontSize = 14.sp) }
         }
     }
 }

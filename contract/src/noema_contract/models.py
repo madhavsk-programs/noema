@@ -128,6 +128,7 @@ class CryDetection(_Detection):
     duration_s: float | None = Field(default=None, ge=0, description="set on phase=end")
     intensity: Fraction | None = None
     reason_hint: CryReasonHint | None = None
+    pitch_hz: float | None = Field(default=None, ge=0, description="median fundamental frequency of the cry")
 
 
 class CoughDetection(_Detection):
@@ -176,10 +177,12 @@ class BodyDetection(_Detection):
         "sleep_start", "wake",
         "face_covered", "face_visible", "face_down",
         "breathing_irregular", "no_motion",
-        "smile",
+        "smile", "pain_signs",
     ]
     breathing_rpm: float | None = None
     pain_score: float | None = Field(default=None, ge=0, le=10)
+    signs: dict[str, float] = Field(default_factory=dict,
+                                    description="pain_signs breakdown, each 0..2: face, cry, activity (FLACC-inspired)")
 
 
 class RoomConditionDetection(_Detection):
@@ -419,6 +422,11 @@ class DeviceSettings(_Model):
     snapshots: bool = Field(default=True, description="send a small photo with each event (timeline thumbnails)")
     event_clips: bool = Field(default=False, description="upload the video minute around urgent/emergency events")
     rewind_hours: float = Field(default=4, ge=0, le=4, description="hours of Rewind kept on the phone; 0 = off")
+    alone_minutes: float = Field(default=5, ge=0.5, le=60, description="awake with no adult for this long -> baby_alone")
+    auto_soothe: bool = Field(default=False, description="play a soothing sound when the baby cries with no one there")
+    soothe_sound: Literal["lullaby", "white_noise", "shush", "parent_voice"] = "lullaby"
+    escalation_seconds: int = Field(default=120, ge=20, le=900,
+                                    description="unanswered urgent alerts go to the next person after this long")
 
 
 class SetSettings(_Model):
@@ -586,7 +594,7 @@ ALLOWED_SOURCES: dict[str, set[Source]] = {
     "care_log": {Source.family, Source.doctor},
     "alert": {Source.engine},
     "alert_update": {Source.family, Source.doctor, Source.engine},
-    "command": {Source.family},
+    "command": {Source.family, Source.engine},  # engine: auto-soothe
     "signal": {Source.room, Source.family},
     "clip": {Source.backend},
 }

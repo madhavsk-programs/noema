@@ -41,6 +41,10 @@ class Prefs(context: Context) {
         get() = sp.getFloat("rewind_hours", 4f)
         set(v) = sp.edit().putFloat("rewind_hours", v).apply()
 
+    var aloneMinutes: Float
+        get() = sp.getFloat("alone_minutes", 5f)
+        set(v) = sp.edit().putFloat("alone_minutes", v).apply()
+
     var setupDone: Boolean
         get() = sp.getBoolean("setup_done", false)
         set(v) = sp.edit().putBoolean("setup_done", v).apply()

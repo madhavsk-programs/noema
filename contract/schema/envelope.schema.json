@@ -461,7 +461,8 @@
             "face_down",
             "breathing_irregular",
             "no_motion",
-            "smile"
+            "smile",
+            "pain_signs"
           ],
           "title": "What",
           "type": "string"
@@ -491,6 +492,14 @@
           ],
           "default": null,
           "title": "Pain Score"
+        },
+        "signs": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "description": "pain_signs breakdown, each 0..2: face, cry, activity (FLACC-inspired)",
+          "title": "Signs",
+          "type": "object"
         }
       },
       "required": [
@@ -1000,6 +1009,20 @@
             }
           ],
           "default": null
+        },
+        "pitch_hz": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "median fundamental frequency of the cry",
+          "title": "Pitch Hz"
         }
       },
       "required": [
@@ -1344,6 +1367,39 @@
           "minimum": 0,
           "title": "Rewind Hours",
           "type": "number"
+        },
+        "alone_minutes": {
+          "default": 5,
+          "description": "awake with no adult for this long -> baby_alone",
+          "maximum": 60,
+          "minimum": 0.5,
+          "title": "Alone Minutes",
+          "type": "number"
+        },
+        "auto_soothe": {
+          "default": false,
+          "description": "play a soothing sound when the baby cries with no one there",
+          "title": "Auto Soothe",
+          "type": "boolean"
+        },
+        "soothe_sound": {
+          "default": "lullaby",
+          "enum": [
+            "lullaby",
+            "white_noise",
+            "shush",
+            "parent_voice"
+          ],
+          "title": "Soothe Sound",
+          "type": "string"
+        },
+        "escalation_seconds": {
+          "default": 120,
+          "description": "unanswered urgent alerts go to the next person after this long",
+          "maximum": 900,
+          "minimum": 20,
+          "title": "Escalation Seconds",
+          "type": "integer"
         }
       },
       "title": "DeviceSettings",

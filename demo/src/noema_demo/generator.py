@@ -67,8 +67,9 @@ class People:
 class DemoConfig:
     date_of_birth: date = date(2026, 5, 10)
     days: int = 7
-    end_date: date | None = None  # last generated day; default = yesterday
+    end_date: date | None = None  # last full day; default = yesterday
     seed: int = 42
+    until_now: bool = True        # also generate today up to the current minute (realistic "last feed" etc.)
     timezone: str = "Asia/Kolkata"
 
 
@@ -125,6 +126,14 @@ def generate_week(people: People, cfg: DemoConfig | None = None) -> DemoWeek:
     week = DemoWeek(days=days)
     for day in days:
         _generate_day(week, people, day, tz, rng)
+    if cfg.until_now and cfg.end_date is None:
+        now = datetime.now(tz)
+        today = now.date()
+        _generate_day(week, people, today, tz, rng)
+        week.days.append(today)
+        week.readings = [r for r in week.readings if r.payload.window_start <= now - timedelta(minutes=1)]
+        week.detections = [d for d in week.detections if d.ts <= now]
+        week.care_logs = [c for c in week.care_logs if c.payload.occurred_at <= now]
     _growth_logs(week, people, cfg, tz)
     return week
 

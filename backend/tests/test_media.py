@@ -42,15 +42,16 @@ def test_snapshot_is_stored_linked_to_alert_and_served(client, family, tmp_path,
 def test_privacy_settings_gate_uploads(client, family, tmp_path, monkeypatch):
     monkeypatch.setattr("noema_backend.routers.media.clips_dir", lambda: tmp_path / "clips")
     b, h = family["baby_id"], family["parent"]["h"]
-    assert client.get(f"/v1/babies/{b}/settings", headers=h).json() == {"snapshots": True, "event_clips": False, "rewind_hours": 4}
+    s = client.get(f"/v1/babies/{b}/settings", headers=h).json()
+    assert (s["snapshots"], s["event_clips"], s["rewind_hours"], s["alone_minutes"]) == (True, False, 4, 5)
     _, r = upload(client, family, "event", MP4, "video/mp4")
     assert r.status_code == 403  # event clips are off by default
 
     with client.websocket_connect(f"/ws/device?token={family['device_token']}") as dev:
         r = client.put(f"/v1/babies/{b}/settings", headers=h, json={"snapshots": False, "event_clips": True, "rewind_hours": 3})
         assert r.json()["delivered_to_devices"] == 1
-        assert dev.receive_json()["payload"] == {"action": "set_settings",
-                                                 "settings": {"snapshots": False, "event_clips": True, "rewind_hours": 3}}
+        sent = dev.receive_json()["payload"]
+        assert sent["action"] == "set_settings" and sent["settings"]["rewind_hours"] == 3 and not sent["settings"]["snapshots"]
     assert client.get("/v1/device/me", headers=family["dh"]).json()["settings"]["rewind_hours"] == 3
     assert upload(client, family, "event", MP4, "video/mp4")[1].status_code == 201
     assert upload(client, family, "snapshot", JPEG, "image/jpeg")[1].status_code == 403

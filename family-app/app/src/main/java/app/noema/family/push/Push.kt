@@ -101,6 +101,11 @@ class NoemaMessagingService : FirebaseMessagingService() {
     override fun onMessageReceived(message: RemoteMessage) {
         val n = message.notification
         val data = message.data
+        when (data["kind"]) {
+            "routine" -> if (app.noema.family.data.AppState.session.speakAlerts) Speaker.say(n?.title ?: data["title"].orEmpty())
+            "ring" -> return Ring.show(this, data["alert_id"].orEmpty(), data["title"].orEmpty(), data["body"].orEmpty())
+            "hospital" -> return Ring.hospital(this, data["title"].orEmpty(), data["body"].orEmpty())
+        }
         Push.show(this, data["alert_id"] ?: message.messageId ?: "noema",
             n?.title ?: data["title"] ?: getString(R.string.app_name), n?.body ?: data["body"].orEmpty(),
             data["severity"] ?: "urgent")

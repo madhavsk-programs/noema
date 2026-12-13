@@ -23,7 +23,7 @@ from pathlib import Path
 from noema_backend.config import Settings, get_settings
 from noema_backend.db import Database
 from noema_backend.ingest import store
-from noema_backend.models import Baby, Device, DoseSchedule, Medicine, Membership, Role, User
+from noema_backend.models import Baby, Device, DoseSchedule, Medicine, Membership, Role, RoutineItem, User
 from noema_backend.security import hash_password, new_device_token
 
 from .generator import DemoConfig, DemoWeek, People, generate_week
@@ -45,6 +45,18 @@ ZONES = [
      "polygon": [{"x": 0.20, "y": 0.30}, {"x": 0.65, "y": 0.30}, {"x": 0.65, "y": 0.85}, {"x": 0.20, "y": 0.85}]},
     {"zone_id": "z-bed-edge", "name": "Bed edge", "kind": "danger",
      "polygon": [{"x": 0.70, "y": 0.45}, {"x": 0.98, "y": 0.45}, {"x": 0.98, "y": 0.95}, {"x": 0.70, "y": 0.95}]},
+]
+
+# Aarav's day, as the parents set it in the app (the nanny's phone reminds her at each time).
+ROUTINE = [
+    ("07:00", "feed", "Bottle", "150 ml formula"),
+    ("09:00", "medicine", "Vitamin D3 drops", "400 IU (1 ml)"),
+    ("10:40", "feed", "Bottle", "160 ml formula"),
+    ("10:50", "bath", "Bath", "Warm water, 10 min"),
+    ("12:15", "feed", "Lunch", "Moong dal khichdi, mashed"),
+    ("14:40", "feed", "Bottle", "180 ml formula"),
+    ("17:20", "play", "Outside in the park", "20-30 min"),
+    ("20:00", "feed", "Bottle before bed", "200 ml formula"),
 ]
 
 OUT_DIR = Path("demo/out")
@@ -89,6 +101,8 @@ async def seed(db: Database, cfg: DemoConfig, reset: bool, out_dir: Path | None 
         ), cfg)
         s.add(DoseSchedule(medicine_id=med.id, time_of_day="09:00", amount=400, unit="IU",
                            start_date=week.days[0], end_date=None))
+        for hhmm, kind, title, details in ROUTINE:
+            s.add(RoutineItem(baby_id=baby.id, time_of_day=hhmm, kind=kind, title=title, details=details))
 
         for env in week.all():
             await store(s, env)
@@ -113,7 +127,7 @@ async def seed(db: Database, cfg: DemoConfig, reset: bool, out_dir: Path | None 
 
 def _summary(week: DemoWeek) -> dict:
     per_day = []
-    for day in week.days:
+    for day in week.days[:7]:
         rs = [r.payload for r in week.readings if r.payload.window_start.date() == day]
         per_day.append({
             "day": str(day),

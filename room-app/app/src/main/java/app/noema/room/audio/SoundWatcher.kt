@@ -26,8 +26,8 @@ class SoundWatcher(context: Context, private val listener: Listener) {
 
     interface Listener {
         fun onWindow(seconds: Double, isCry: Boolean, cryScore: Double, decibels: Double)
-        fun onCryStart(score: Double)
-        fun onCryEnd(durationSeconds: Double, meanScore: Double)
+        fun onCryStart(score: Double, pitchHz: Double?)
+        fun onCryEnd(durationSeconds: Double, meanScore: Double, pitchHz: Double?)
         fun onCough(score: Double)
         fun onDangerousSound(label: String, score: Double, decibels: Double)
     }
@@ -55,6 +55,7 @@ class SoundWatcher(context: Context, private val listener: Listener) {
     private var episodeSeconds = 0.0
     private var episodeScoreSum = 0.0
     private var episodeWindows = 0
+    private val episodePitch = ArrayList<Double>()
     private val lastFired = HashMap<String, Long>()
 
     fun start() {
@@ -125,6 +126,7 @@ class SoundWatcher(context: Context, private val listener: Listener) {
         val cryScore = max(scores["Baby cry, infant cry"] ?: 0f, scores["Crying, sobbing"] ?: 0f).toDouble()
         val isCry = cryScore >= CRY_THRESHOLD
         listener.onWindow(WINDOW_SECONDS, isCry, cryScore, db)
+        if (isCry) pitch(samples)?.let { episodePitch += it }
         trackEpisode(isCry, cryScore)
 
         (scores["Cough"] ?: 0f).let { if (it >= 0.5f && cooled("cough", 20_000)) listener.onCough(it.toDouble()) }
@@ -144,7 +146,7 @@ class SoundWatcher(context: Context, private val listener: Listener) {
                 episodeSeconds = WINDOW_SECONDS * recent.count { it }
                 episodeScoreSum = score
                 episodeWindows = 1
-                listener.onCryStart(score)
+                listener.onCryStart(score, medianPitch())
             }
             return
         }
@@ -156,8 +158,43 @@ class SoundWatcher(context: Context, private val listener: Listener) {
         } else if (++quietWindows >= 6) {
             crying = false
             recent.clear()
-            listener.onCryEnd(episodeSeconds, episodeScoreSum / max(1, episodeWindows))
+            listener.onCryEnd(episodeSeconds, episodeScoreSum / max(1, episodeWindows), medianPitch())
+            episodePitch.clear()
         }
+    }
+
+    private fun medianPitch(): Double? = episodePitch.sorted().let { if (it.isEmpty()) null else it[it.size / 2] }
+
+    /**
+     * Fundamental frequency of the loudest 2048-sample chunk, by autocorrelation in the
+     * infant-cry range (~250-800 Hz). Higher, strained pitch is one of the cry features
+     * linked with pain in the research literature; used only as a supporting signal.
+     */
+    private fun pitch(s: FloatArray): Double? {
+        val n = 2048
+        var bestStart = 0
+        var bestEnergy = 0.0
+        var start = 0
+        while (start + n <= s.size) {
+            var e = 0.0
+            for (i in start until start + n step 4) e += s[i] * s[i]
+            if (e > bestEnergy) { bestEnergy = e; bestStart = start }
+            start += n / 2
+        }
+        val minLag = RATE / 800
+        val maxLag = RATE / 250
+        var bestLag = -1
+        var best = 0.0
+        var zero = 0.0
+        for (i in bestStart until bestStart + n) zero += s[i] * s[i]
+        if (zero <= 1e-6) return null
+        for (lag in minLag..maxLag) {
+            var acc = 0.0
+            for (i in bestStart until bestStart + n - lag) acc += s[i] * s[i + lag]
+            val r = acc / zero
+            if (r > best) { best = r; bestLag = lag }
+        }
+        return if (bestLag > 0 && best > 0.3) RATE.toDouble() / bestLag else null
     }
 
     private fun cooled(key: String, ms: Long): Boolean {

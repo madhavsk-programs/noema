@@ -44,6 +44,14 @@ class MediaUploader(private val backend: BackendClient, private val recorder: Re
         return clipId
     }
 
+    /** A smile or first moment for Memories (follows the snapshots setting). */
+    fun memory(bitmap: Bitmap?, eventId: String?) {
+        if (!snapshotsEnabled || bitmap == null) return
+        val jpeg = ByteArrayOutputStream().use { out -> bitmap.compress(Bitmap.CompressFormat.JPEG, 85, out); out.toByteArray() }
+        val meta = meta(UUID.randomUUID().toString(), "memory", Instant.now(), 0.0).apply { eventId?.let { put("event_id", it) } }
+        upload(meta, "image/jpeg", bytes = jpeg) { imageBytesUploaded.addAndGet(jpeg.size.toLong()) }
+    }
+
     /** Remember an urgent event; its minute is uploaded once that minute's file is closed. */
     fun eventClip(eventId: String, at: Instant = Instant.now()) {
         if (eventClipsEnabled && recorder.keepHours > 0) pendingEventClips += eventId to at

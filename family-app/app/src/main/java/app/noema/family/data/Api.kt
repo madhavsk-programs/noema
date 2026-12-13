@@ -69,6 +69,16 @@ class Api(val server: String, @Volatile var token: String? = null) {
     suspend fun settings(babyId: String) = obj("GET", "/v1/babies/$babyId/settings")
     suspend fun putSettings(babyId: String, s: JSONObject) = obj("PUT", "/v1/babies/$babyId/settings", s)
     suspend fun privacy(babyId: String) = obj("GET", "/v1/babies/$babyId/privacy")
+    suspend fun insights(babyId: String) = obj("GET", "/v1/babies/$babyId/insights")
+    suspend fun routine(babyId: String) = list("/v1/babies/$babyId/routine")
+    suspend fun routineToday(babyId: String) = list("/v1/babies/$babyId/routine/today")
+    suspend fun addRoutine(babyId: String, item: JSONObject) = obj("POST", "/v1/babies/$babyId/routine", item)
+    suspend fun deleteRoutine(babyId: String, itemId: String) = call("DELETE", "/v1/babies/$babyId/routine/$itemId")
+    suspend fun careSummary(babyId: String) = obj("GET", "/v1/babies/$babyId/care-summary")
+    suspend fun caregiverInsights(babyId: String) = obj("GET", "/v1/babies/$babyId/caregiver-insights")
+    suspend fun sos(babyId: String, note: String?) = obj("POST", "/v1/babies/$babyId/sos", JSONObject().apply { note?.let { put("note", it) } })
+    suspend fun alertPrefs(babyId: String) = obj("GET", "/v1/babies/$babyId/me/alerts")
+    suspend fun putAlertPrefs(babyId: String, p: JSONObject) = obj("PUT", "/v1/babies/$babyId/me/alerts", p)
 
     // ---- history
     suspend fun timeline(babyId: String, hoursBack: Long = 24) =

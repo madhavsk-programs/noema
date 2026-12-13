@@ -138,12 +138,28 @@ private fun describe(item: JSONObject, ui: UiData): Line {
             "body" -> when (s("what")) {
                 "sleep_start" -> Line(Icons.Filled.Bedtime, Muted, stringResource(R.string.fell_asleep))
                 "wake" -> Line(Icons.Filled.WbSunny, Warn, stringResource(R.string.woke_up))
+                "smile" -> Line(Icons.Filled.WbSunny, Ok, stringResource(R.string.smiled))
+                "pain_signs" -> Line(Icons.Filled.WarningAmber, Danger,
+                    stringResource(R.string.pain_signs_line, p.optDouble("pain_score", 0.0).toInt()))
+                "face_covered" -> Line(Icons.Filled.WarningAmber, Danger, stringResource(R.string.face_covered))
+                "face_visible" -> Line(Icons.Filled.WbSunny, Ok, stringResource(R.string.face_visible))
+                "breathing_irregular" -> Line(Icons.Filled.WarningAmber, Danger, stringResource(R.string.breathing_irregular))
                 else -> Line(Icons.Filled.WarningAmber, Danger, (s("what") ?: "").replace('_', ' '))
             }
             "cough" -> Line(Icons.Filled.Sick, Warn, stringResource(R.string.coughed))
             "zone" -> Line(Icons.Filled.WarningAmber, Danger,
                 stringResource(if (s("transition") == "enter") R.string.entered_zone else R.string.left_zone, name, s("zone_name") ?: ""))
-            "presence", "unknown_adult" -> Line(Icons.Filled.PersonSearch, Danger, (s("what") ?: item.optString("kind")).replace('_', ' '))
+            "presence" -> Line(Icons.Filled.PersonSearch, if (s("what") in setOf("back_in_view", "in_cot", "adult_returned")) Ok else Danger,
+                when (s("what")) {
+                    "out_of_view" -> stringResource(R.string.p_out_of_view, name)
+                    "back_in_view" -> stringResource(R.string.p_back_in_view, name)
+                    "out_of_cot" -> stringResource(R.string.p_out_of_cot, name)
+                    "in_cot" -> stringResource(R.string.p_in_cot, name)
+                    "baby_alone" -> stringResource(R.string.p_alone, name)
+                    "adult_returned" -> stringResource(R.string.p_adult_returned)
+                    else -> (s("what") ?: "").replace('_', ' ')
+                })
+            "unknown_adult" -> Line(Icons.Filled.PersonSearch, Danger, stringResource(R.string.unknown_adult))
             "hazard_object" -> Line(Icons.Filled.Dangerous, Danger, stringResource(R.string.near, s("label") ?: "", name))
             "dangerous_sound" -> Line(Icons.Filled.Campaign, Danger, (s("label") ?: "").replace('_', ' '))
             "room_condition" -> Line(Icons.Filled.Thermostat, Warn, (s("what") ?: "").replace('_', ' '),

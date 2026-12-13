@@ -17,6 +17,7 @@ class PushMessage:
     body: str
     data: dict[str, str]
     urgent: bool
+    data_only: bool = False  # no system notification: the app handles it (e.g. full-screen "ring")
 
 
 class Notifier:
@@ -46,15 +47,22 @@ class FcmNotifier(Notifier):
             return
         from firebase_admin import messaging
 
-        message = messaging.MulticastMessage(
-            tokens=msg.tokens,
-            notification=messaging.Notification(title=msg.title, body=msg.body),
-            data=msg.data,
-            android=messaging.AndroidConfig(
-                priority="high" if msg.urgent else "normal",
-                notification=messaging.AndroidNotification(channel_id="noema_alerts", default_sound=True),
-            ),
-        )
+        if msg.data_only:
+            message = messaging.MulticastMessage(
+                tokens=msg.tokens, data={**msg.data, "title": msg.title, "body": msg.body},
+                android=messaging.AndroidConfig(priority="high"),
+            )
+        else:
+            message = messaging.MulticastMessage(
+                tokens=msg.tokens,
+                notification=messaging.Notification(title=msg.title, body=msg.body),
+                data=msg.data,
+                android=messaging.AndroidConfig(
+                    priority="high" if msg.urgent else "normal",
+                    notification=messaging.AndroidNotification(
+                        channel_id="noema_alerts" if msg.urgent else "noema_updates", default_sound=True),
+                ),
+            )
         resp = await asyncio.to_thread(messaging.send_each_for_multicast, message)
         for token, r in zip(msg.tokens, resp.responses):
             if not r.success:

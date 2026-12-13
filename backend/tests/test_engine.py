@@ -23,7 +23,7 @@ def test_cry_start_raises_one_watch_alert_with_cooldown(client, family):
     a = alerts[0]
     assert a["severity"] == "watch" and a["title"] == "Aarav started crying"
     assert a["confidence"]["level"] == "high"
-    assert any(r["signal"] == "likely reason" and r["observed"].startswith("tired") for r in a["reasons"])
+    assert any(r["signal"] == "sound of the cry" and r["observed"].startswith("tired") for r in a["reasons"])
 
 
 def test_persistent_unattended_crying_is_urgent(client, family):
@@ -59,3 +59,45 @@ def test_camera_blocked_alert_and_smoke_alarm_emergency(client, family):
     ])
     sev = {a["title"]: a["severity"] for a in _alerts(client, family)}
     assert sev == {"Room camera is blocked": "urgent", "Smoke alarm in Aarav's room": "emergency"}
+
+
+def _care(client, f, kind, minutes_ago, **payload):
+    from uuid import uuid4
+    t = (datetime.now(timezone.utc) - timedelta(minutes=minutes_ago)).isoformat()
+    env = {"type": "care_log", "id": str(uuid4()), "baby_id": f["baby_id"], "source": "family",
+           "ts": datetime.now(timezone.utc).isoformat(), "payload": {"kind": kind, "occurred_at": t, **payload}}
+    r = client.post(f"/v1/babies/{f['baby_id']}/envelopes", headers=f["parent"]["h"], json=env)
+    assert r.status_code == 200, r.text
+
+
+def test_cry_alert_explains_likely_reason_from_care_log(client, family):
+    _care(client, family, "feed", 245, method="bottle", amount_ml=150)   # 4 h ago: past the usual gap
+    _care(client, family, "diaper", 30, wet=True, dirty=False)            # recent: not a reason
+    _send(client, family, [detection(family, {"kind": "cry", "phase": "start", "confidence": 0.9})])
+    a = _alerts(client, family)[0]
+    assert "Maybe hungry: last feed 4 h 5 min ago." in a["message"]
+    hungry = next(r for r in a["reasons"] if r["signal"] == "maybe hungry")
+    assert hungry["usual"].startswith("feeds about every")
+    assert not any(r["signal"] == "maybe discomfort" for r in a["reasons"])
+
+
+def test_pain_like_signs_alert_has_breakdown(client, family):
+    _send(client, family, [detection(family, {"kind": "body", "what": "pain_signs", "pain_score": 7.5,
+                                              "signs": {"face": 2, "cry": 2, "activity": 1}, "confidence": 0.8})])
+    a = _alerts(client, family)[0]
+    assert a["title"] == "Pain-like signs in Aarav" and a["severity"] == "urgent"
+    assert "not" not in a["title"].lower() and "diagnos" not in a["message"].lower()
+    signals = [r["signal"] for r in a["reasons"]]
+    assert signals[:3] == ["pain-like signs", "face", "cry"]
+    # a low score is not alerted
+    _send(client, family, [detection(family, {"kind": "body", "what": "pain_signs", "pain_score": 3,
+                                              "signs": {"face": 1}, "confidence": 0.8})])
+    assert len(_alerts(client, family)) == 1
+
+
+def test_alert_resolves_itself_when_situation_ends(client, family):
+    _send(client, family, [detection(family, {"kind": "presence", "what": "out_of_view", "confidence": 0.9})])
+    assert _alerts(client, family)[0]["status"] == "open"
+    _send(client, family, [detection(family, {"kind": "presence", "what": "back_in_view", "confidence": 0.9})])
+    a = _alerts(client, family)
+    assert len(a) == 1 and a[0]["status"] == "resolved"

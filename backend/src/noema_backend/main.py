@@ -14,17 +14,21 @@ from .config import get_settings
 from .db import get_database
 from .hub import Hub
 from .notify import build_notifier
+from . import alerting, insights, routine
 from .routers import auth, babies, data, media, rtc, ws
 
 
 @asynccontextmanager
-async def lifespan(app: FastAPI):
+async def lifespan(app: FastAPI):  # noqa: D401
     await get_database().create_all()
-    retention = asyncio.create_task(media.retention_loop())
+    tasks = [asyncio.create_task(media.retention_loop()),
+             asyncio.create_task(alerting.loop(app.state.hub, app.state.notifier))]
     yield
-    retention.cancel()
-    with contextlib.suppress(asyncio.CancelledError):
-        await retention
+    for t in tasks:
+        t.cancel()
+    for t in tasks:
+        with contextlib.suppress(asyncio.CancelledError):
+            await t
 
 
 def create_app() -> FastAPI:
@@ -39,7 +43,7 @@ def create_app() -> FastAPI:
         allow_methods=["*"],
         allow_headers=["*"],
     )
-    for r in (auth.router, babies.router, data.router, media.router, rtc.router, ws.router):
+    for r in (auth.router, babies.router, data.router, media.router, rtc.router, ws.router, insights.router, alerting.router, routine.router):
         app.include_router(r)
 
     @app.get("/healthz", tags=["meta"])

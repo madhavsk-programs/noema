@@ -85,7 +85,7 @@ Feature numbers refer to [NOEMA_Feature_Map.md](NOEMA_Feature_Map.md).
 
 **Sound**
 - Cry duration and intensity, unattended-crying log (4.1, 4.3).
-- Cry reason classifier, trained on Donate-a-Cry and exported to the phone (4.2).
+- Likely reason for crying from context (time since feed vs. usual gap for age, awake time vs. wake window, last diaper), plus cry pitch (4.2). *Changed from a Donate-a-Cry classifier: its labels are parents' guesses (84% "hungry").*
 - Cough detection (4.4).
 
 **Body (run on recorded infant video)**
@@ -118,6 +118,13 @@ Feature numbers refer to [NOEMA_Feature_Map.md](NOEMA_Feature_Map.md).
 
 ---
 
+**Built (Phase 4):**
+- `backend/.../baseline.py`: per-hour median and MAD over up to 14 days, pooled ±1 h; cold start under 3 days.
+- `patterns.py`: one combined "Unusual for Aarav" alert, or "Unsure…" when the camera can't see.
+- `engine.py`: usual fussing becomes a timeline note; confidence drops when the camera or mic quality is poor; 👍/👎 feedback lowers the volume of an alert kind; auto-soothe.
+- `alerting.py`: per-person minimum level, quiet hours and muted kinds; escalation (next person → ring → hospital); "not settling" follow-up.
+- `insights.py`: next nap or bedtime, and crying today vs. usual.
+
 ## Phase 5: Caregiver app and daily care
 **Goal:** the nanny or grandparent can run the day without reading.
 
@@ -133,6 +140,12 @@ Feature numbers refer to [NOEMA_Feature_Map.md](NOEMA_Feature_Map.md).
 **Done when:** the nanny phone gets a routine prompt, logs it with one tap, acknowledges an alert, and the parent sees all of it live.
 
 ---
+
+**Built (Phase 5):**
+- `backend/.../routine.py`: the parents' routine; today's checklist (done / due / missed, matched by tag or by kind and time); a prompt to the caregiver when a step is due; "not logged yet" for parents after 45 min, which closes itself once logged.
+- Health rules: a stool-colour warning for white, red or black stool; a dehydration watch (fewer than 4 wet diapers in 24 h, only once diapers have been logged for 20+ h).
+- SOS (an emergency with 30 s escalation), today's care summary, and caregiver insights for parents.
+- Family app: the caregiver home (next step with a big Done button, picture tiles that speak, stool-colour chart with names, SOS with confirmation), Care today for parents, the routine editor (Android's accessible time picker) and caregiver insights. Read-aloud is on by default for caregivers.
 
 ## Phase 6: Medicine and health
 **Goal:** prescription to verified dose, plus the health record.

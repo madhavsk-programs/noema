@@ -32,6 +32,7 @@ local.properties
 # Media and models (large; keep out of git)
 assets/media/
 *.tflite
+*.task
 *.onnx
 *.pt
 *.mp4

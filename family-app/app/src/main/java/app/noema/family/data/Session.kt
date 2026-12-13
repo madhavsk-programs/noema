@@ -23,6 +23,11 @@ class Session(context: Context) {
         get() = sp.getBoolean("speak_alerts", false)
         set(v) = sp.edit().putBoolean("speak_alerts", v).apply()
 
+    /** True once the person chose read-aloud themselves (so the caregiver default doesn't override it). */
+    var speakChosen: Boolean
+        get() = sp.getBoolean("speak_chosen", false)
+        set(v) = sp.edit().putBoolean("speak_chosen", v).apply()
+
     /** Accessibility: larger text and controls on top of the system font size. */
     var largeText: Boolean
         get() = sp.getBoolean("large_text", false)

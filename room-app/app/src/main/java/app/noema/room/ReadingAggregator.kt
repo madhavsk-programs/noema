@@ -36,6 +36,10 @@ class ReadingAggregator {
     private var qualitySum = 0.0
 
     @Volatile var lightLux: Double? = null
+    private var breathSum = 0.0
+    private var breathN = 0
+
+    fun addBreathing(rpm: Double): Unit = synchronized(lock) { breathSum += rpm; breathN++ }
 
     fun addAudio(seconds: Double, isCry: Boolean, cryScore: Double, decibels: Double): Unit = synchronized(lock) {
         audioSeconds += seconds
@@ -64,12 +68,23 @@ class ReadingAggregator {
         qualitySum += quality
     }
 
-    /** Returns the payload for the minute starting at [windowStart] and resets the counters. */
-    fun takeReading(windowStart: Instant): JSONObject = synchronized(lock) {
+    /** Cry seconds and mean intensity so far this minute (for the pain-like signs score). */
+    fun cryNow(): Pair<Double, Double> = synchronized(lock) {
+        crySeconds to (if (cryFrames > 0) cryScoreSum / cryFrames else 0.0)
+    }
+
+    fun movementNow(): Double = synchronized(lock) { if (frames > 0) motionSum / frames else 0.0 }
+
+    /**
+     * Returns the payload for the minute starting at [windowStart] and resets the counters.
+     * [sleepState] comes from the sleep tracker (eyes + movement + crying) when known.
+     */
+    fun takeReading(windowStart: Instant, sleepState: String? = null, painScore: Double? = null): JSONObject = synchronized(lock) {
         val movement = if (frames > 0) motionSum / frames else 0.0
         val cry = min(crySeconds, 60.0)
         val noise = if (dbFrames > 0) dbSum / dbFrames else null
         val sleep = when {
+            sleepState != null && sleepState != "unknown" && frames > 0 -> sleepState
             frames == 0 -> "unknown"
             cry < 1.0 && movement < STILL_MOTION && (noise ?: 0.0) < 50 -> "asleep"
             else -> "awake"
@@ -92,6 +107,8 @@ class ReadingAggregator {
         if (cotKnownFrames > 0) payload.put("baby_in_cot", frac(inCotFrames, cotKnownFrames))
         if (noise != null) payload.put("noise_db", round1(noise))
         lightLux?.let { payload.put("light_lux", round1(it)) }
+        if (breathN > 0) payload.put("breathing_rpm", round1(breathSum / breathN))
+        painScore?.let { payload.put("pain_score", round1(it)) }
         reset()
         return payload
     }
@@ -100,6 +117,7 @@ class ReadingAggregator {
         audioSeconds = 0.0; crySeconds = 0.0; cryScoreSum = 0.0; cryFrames = 0; dbSum = 0.0; dbFrames = 0; coughs = 0
         frames = 0; motionSum = 0.0; babyFrames = 0; adultFrames = 0; blockedFrames = 0
         inCotFrames = 0; cotKnownFrames = 0; qualitySum = 0.0
+        breathSum = 0.0; breathN = 0
     }
 
     private fun frac(a: Int, b: Int) = if (b == 0) 0.0 else round3(a.toDouble() / max(1, b))

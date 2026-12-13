@@ -29,5 +29,11 @@ object Envelopes {
             candidate?.let { put("candidate", it) }
         }, deviceId)
 
+    /** A care log (feed, diaper, sleep, medicine, activity...): payload without occurred_at gets "now". */
+    fun careLog(babyId: String, payload: JSONObject): JSONObject {
+        if (!payload.has("occurred_at")) payload.put("occurred_at", Instant.now().toString())
+        return envelope("care_log", babyId, payload)
+    }
+
     fun newId(prefix: String) = "$prefix-" + UUID.randomUUID().toString().substring(0, 8)
 }

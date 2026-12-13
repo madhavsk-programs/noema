@@ -40,7 +40,21 @@ gradlew :app:installDebug
 - **Room conditions**: too noisy or too bright for 2+ minutes while asleep.
 - **Privacy panel**: frames analysed on the phone vs. bytes actually sent.
 
+## Phase 3 additions (on-phone perception)
+- **Baby tracking** (ByteTrack idea, single target): low-confidence detections keep the track alive through brief misses. Sends `out_of_view` / `back_in_view` and `out_of_cot` / `in_cot` (cot zone).
+- **Baby alone**: awake, visible and no adult for the parents' chosen time (`alone_minutes`), then `adult_returned`.
+- **Faces** (MediaPipe Face Landmarker, `face_landmarker.task`):
+  - closed eyes feed the sleep tracker
+  - a FLACC-style face sign from grimace (brow down, eyes squeezed, nose wrinkled, mouth stretched)
+  - smiles are saved to Memories
+  - face covered: asleep, the face was seen recently and is now hidden for 30 s while very still
+- **Sleep tracker**: eyes, movement and crying. Falling asleep must hold for 2 minutes; waking is reported within about 20 s.
+- **Pain-like signs**, every minute: face + cry (strength and continuity) + activity, each 0–2, scaled to 0–10. Two minutes at 5 or more sends `pain_signs` with the breakdown and a photo. These are signs often seen with pain or discomfort, not a diagnosis.
+- **Breathing rate** from brightness changes in the chest region while asleep and still. It's reported only when the estimate is reliable. A persistently out-of-range rate sends `breathing_irregular`. "No motion" emergencies are deliberately not sent (a doll would trigger them).
+- **Caregiver recognition**: register people on the room phone screen (`mobilenet_v3_small` image embeddings, stored on the phone only). A face that matches no one sends `unknown_adult`. This is demo-grade and switched off until someone is registered.
+- **Cry pitch** (autocorrelation, ~250–800 Hz) is attached to cry events.
+
 ## Limits (improved in later phases)
 - Telling the baby apart from adults is a heuristic: a doll/teddy, or the smallest person, is the baby. Phase 3 trains a proper model.
-- The sleep state is a stillness heuristic. Phase 3 replaces it.
+- Face Landmarker and the image embedder are trained mostly on adults; infant faces and doll faces are detected less reliably.
 - The camera AI and Rewind share the camera. During live view the microphone goes to the call, so crying detection and Rewind audio pause.

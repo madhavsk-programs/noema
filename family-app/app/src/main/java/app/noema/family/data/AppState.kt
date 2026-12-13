@@ -27,6 +27,9 @@ data class UiData(
     val crying: Boolean = false,
     val liveConnected: Boolean = false,
     val settings: JSONObject? = null,
+    val insights: JSONObject? = null,
+    val routineToday: List<JSONObject> = emptyList(),
+    val careSummary: JSONObject? = null,
     val error: String? = null,
 ) {
     val loggedIn get() = me != null
@@ -122,6 +125,8 @@ object AppState {
 
     fun selectBaby(b: JSONObject) {
         session.babyId = b.getString("id")
+        // Caregivers often don't read the screen: read alerts and prompts aloud unless they turned it off.
+        if (b.optString("my_role") == "caregiver" && !session.speakChosen) session.speakAlerts = true
         _ui.update { it.copy(baby = b, alerts = emptyList(), timeline = emptyList(), readings = emptyMap(), devices = emptyList()) }
         socket?.close()
         socket = LiveSocket(session.server, session.token!!, b.getString("id"), ::onMessage) { up ->
@@ -145,8 +150,11 @@ object AppState {
             val readings = if (ui.can("view_readings")) a.readings(id).groupBy { it.optString("device_id") }
                 .mapValues { (_, rs) -> rs.maxBy { r -> r.optString("ts") } } else emptyMap()
             val settings = runCatching { a.settings(id) }.getOrNull()
+            val insights = if (ui.can("view_readings")) runCatching { a.insights(id) }.getOrNull() else null
+            val routine = if (ui.can("view_care_logs")) runCatching { a.routineToday(id) }.getOrDefault(emptyList()) else emptyList()
+            val summary = if (ui.can("view_care_logs")) runCatching { a.careSummary(id) }.getOrNull() else null
             _ui.update { it.copy(alerts = alerts, timeline = timeline, devices = devices, readings = readings,
-                settings = settings, error = null) }
+                settings = settings, insights = insights, routineToday = routine, careSummary = summary, error = null) }
         } catch (e: Exception) {
             Log.w(TAG, "refresh failed", e)
             _ui.update { it.copy(error = e.message) }
@@ -225,6 +233,9 @@ object AppState {
         if (!sendLive(e)) api!!.sendEnvelope(ui.value.babyId, e)
     }
 
+    /** 👍 / 👎: teaches NOEMA which alerts matter to this family. */
+    fun feedback(alertId: String, useful: Boolean) = acknowledge(alertId, if (useful) "feedback_useful" else "feedback_not_useful")
+
     fun acknowledge(alertId: String, action: String = "with_baby") = scope.launch {
         val id = ui.value.babyId
         val e = Envelopes.alertUpdate(id, alertId, action)
@@ -234,6 +245,24 @@ object AppState {
                 if (a.optString("alert_id") == alertId) JSONObject(a.toString()).put("status", "acknowledged") else a
             })
         }
+    }
+
+    /** Log care with one tap; refreshes today's checklist and summary. */
+    suspend fun logCare(payload: JSONObject) {
+        val id = ui.value.babyId
+        val e = Envelopes.careLog(id, payload)
+        if (!sendLive(e)) api!!.sendEnvelope(id, e)
+        kotlinx.coroutines.delay(400)
+        refreshCare()
+    }
+
+    suspend fun refreshCare() {
+        val a = api ?: return
+        val id = ui.value.baby?.optString("id") ?: return
+        if (!ui.value.can("view_care_logs")) return
+        val routine = runCatching { a.routineToday(id) }.getOrNull() ?: return
+        val summary = runCatching { a.careSummary(id) }.getOrNull()
+        _ui.update { it.copy(routineToday = routine, careSummary = summary ?: it.careSummary) }
     }
 
     suspend fun saveSettings(s: JSONObject) {
