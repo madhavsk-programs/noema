@@ -7,7 +7,7 @@ the doctor dashboard and NOEMA-Reasoner is an *envelope*:
       "schema_version": "1.0",
       "id": "<uuid>",            # unique; resending the same id is safe (deduplicated)
       "type": "reading" | "detection" | "heartbeat" | "care_log"
-              | "alert" | "alert_update" | "command",
+              | "alert" | "alert_update" | "command" | "signal" | "clip",
       "baby_id": "<uuid>",
       "device_id": "<uuid>" | null,
       "source": "room" | "family" | "doctor" | "engine" | "backend",
@@ -232,6 +232,11 @@ class Heartbeat(_Model):
     camera_ok: bool = True
     mic_ok: bool = True
     rewind_minutes: float | None = Field(default=None, ge=0, description="minutes of Rewind recording available")
+    rewind_from: AwareDatetime | None = Field(default=None, description="start of the oldest Rewind minute on the phone")
+    video_source: Literal["camera", "file"] = "camera"
+    video_files: list[str] = Field(default_factory=list, description="recorded videos the phone can analyse instead of the camera")
+    frames_analysed: int | None = Field(default=None, ge=0, description="camera frames analysed on the phone since start")
+    bytes_sent: int | None = Field(default=None, ge=0, description="bytes of event data sent to the backend since start")
     app_version: str | None = None
     model_versions: dict[str, str] = Field(default_factory=dict)
 
@@ -350,6 +355,8 @@ class Alert(_Model):
     confidence: Confidence
     recommended_action: str | None = None
     source_event_ids: list[UUID] = Field(default_factory=list)
+    snapshot_id: UUID | None = None
+    clip_id: UUID | None = None
     status: AlertStatus = AlertStatus.open
     escalation_level: int = Field(default=0, ge=0)
 
@@ -406,15 +413,26 @@ class SetZones(_Model):
     zones: list[Zone]
 
 
-class LiveStart(_Model):
-    action: Literal["live_start"] = "live_start"
-    session_id: str
-    talk_back: bool = False
+class DeviceSettings(_Model):
+    """Privacy and recording choices, set by parents and pushed to every room phone."""
+
+    snapshots: bool = Field(default=True, description="send a small photo with each event (timeline thumbnails)")
+    event_clips: bool = Field(default=False, description="upload the video minute around urgent/emergency events")
+    rewind_hours: float = Field(default=4, ge=0, le=4, description="hours of Rewind kept on the phone; 0 = off")
 
 
-class LiveStop(_Model):
-    action: Literal["live_stop"] = "live_stop"
-    session_id: str
+class SetSettings(_Model):
+    action: Literal["set_settings"] = "set_settings"
+    settings: DeviceSettings
+
+
+class RewindRequest(_Model):
+    """Ask a room phone to upload the Rewind minutes between start and end (max 10 minutes)."""
+
+    action: Literal["rewind_request"] = "rewind_request"
+    request_id: str = Field(min_length=4, max_length=64)
+    start: AwareDatetime
+    end: AwareDatetime
 
 
 class UseVideoSource(_Model):
@@ -426,9 +444,50 @@ class UseVideoSource(_Model):
 
 
 Command = Annotated[
-    Union[PlaySound, StopSound, NightLight, TakeSnapshot, SetZones, LiveStart, LiveStop, UseVideoSource],
+    Union[PlaySound, StopSound, NightLight, TakeSnapshot, SetZones, SetSettings, RewindRequest, UseVideoSource],
     Field(discriminator="action"),
 ]
+
+
+# ------------------------------------------------------------------------ clip
+
+
+class ClipInfo(_Model):
+    """A photo or video uploaded by a room phone (snapshot, event clip or Rewind minute).
+    Announced by the backend once stored; fetch it from GET /v1/clips/{clip_id}/file."""
+
+    clip_id: UUID
+    kind: Literal["snapshot", "event", "rewind", "memory"]
+    start: AwareDatetime
+    duration_s: float = Field(default=0, ge=0)
+    content_type: str
+    size_bytes: int = Field(ge=0)
+    event_id: UUID | None = None
+    request_id: str | None = None
+
+
+# ---------------------------------------------------------------------- signal
+
+
+class IceCandidate(_Model):
+    candidate: str
+    sdp_mid: str | None = None
+    sdp_mline_index: int | None = None
+
+
+class Signal(_Model):
+    """WebRTC set-up for live video / talk back, relayed (not stored) by the backend.
+
+    The viewing app sends `offer` to one room phone (envelope device_id = that phone);
+    the room phone replies `answer`; both send `ice` candidates; either sends `hangup`.
+    Video and audio then flow phone-to-phone, never through the backend.
+    """
+
+    session_id: str = Field(min_length=4, max_length=64)
+    kind: Literal["offer", "answer", "ice", "hangup"]
+    sdp: str | None = None
+    candidate: IceCandidate | None = None
+    talk_back: bool = False
 
 
 # ------------------------------------------------------------------- envelopes
@@ -478,6 +537,16 @@ class CommandEnvelope(_Envelope):
     payload: Command
 
 
+class ClipEnvelope(_Envelope):
+    type: Literal["clip"] = "clip"
+    payload: ClipInfo
+
+
+class SignalEnvelope(_Envelope):
+    type: Literal["signal"] = "signal"
+    payload: Signal
+
+
 Envelope = Annotated[
     Union[
         ReadingEnvelope,
@@ -487,6 +556,8 @@ Envelope = Annotated[
         AlertEnvelope,
         AlertUpdateEnvelope,
         CommandEnvelope,
+        SignalEnvelope,
+        ClipEnvelope,
     ],
     Field(discriminator="type"),
 ]
@@ -516,6 +587,8 @@ ALLOWED_SOURCES: dict[str, set[Source]] = {
     "alert": {Source.engine},
     "alert_update": {Source.family, Source.doctor, Source.engine},
     "command": {Source.family},
+    "signal": {Source.room, Source.family},
+    "clip": {Source.backend},
 }
 
 

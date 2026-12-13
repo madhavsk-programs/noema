@@ -15,6 +15,11 @@
     "camera_ok": true,
     "mic_ok": true,
     "rewind_minutes": 212.0,
+    "rewind_from": null,
+    "video_source": "camera",
+    "video_files": [],
+    "frames_analysed": null,
+    "bytes_sent": null,
     "app_version": "0.1.0",
     "model_versions": {
       "yolo": "yolo11n-int8",

@@ -13,7 +13,7 @@ Feature numbers refer to [NOEMA_Feature_Map.md](NOEMA_Feature_Map.md).
 | Folder | What it is | Tech |
 |---|---|---|
 | `room-app/` | Room phone app | Kotlin, CameraX, AudioRecord, MediaCodec, LiteRT (TFLite), OpenCV, MediaPipe, WebRTC |
-| `family-app/` | **One** app for parent and caregiver; the role decides which screens show | Flutter |
+| `family-app/` | **One** app for parent and caregiver; the role decides which screens show | Kotlin + Jetpack Compose, accessibility first (Flutter dropped: blocked by Smart App Control) |
 | `doctor-web/` | Doctor dashboard | React, TypeScript, Tailwind |
 | `backend/` | API, events, engine, alerts | FastAPI, PostgreSQL + TimescaleDB, WebSockets, Firebase Cloud Messaging |
 | `ml/` | Training and exporting the on-phone models | PyTorch, torchaudio, Ultralytics YOLO, export to TFLite |

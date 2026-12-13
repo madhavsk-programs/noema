@@ -13,10 +13,9 @@ dependencies = [
     "pydantic-settings>=2.3",
     "pyjwt>=2.8",
     "tzdata>=2024.1",
+    "firebase-admin>=6.5",
+    "python-multipart>=0.0.9",
 ]
-
-[project.optional-dependencies]
-fcm = ["firebase-admin>=6.5"]
 
 [project.scripts]
 noema-backend = "noema_backend.main:run"

@@ -56,6 +56,7 @@ class Baby(Base):
     sex: Mapped[str | None] = mapped_column(String(10))
     blood_group: Mapped[str | None] = mapped_column(String(5))
     allergies: Mapped[list] = mapped_column(default=list)
+    settings: Mapped[dict] = mapped_column(JSON, default=dict)  # contract DeviceSettings
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
 
 
@@ -167,6 +168,8 @@ class Alert(Base):
     confidence_score: Mapped[float] = mapped_column(Float)
     recommended_action: Mapped[str | None] = mapped_column(Text)
     source_event_ids: Mapped[list] = mapped_column(default=list)
+    snapshot_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, nullable=True)
+    clip_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, nullable=True)
     status: Mapped[str] = mapped_column(String(15), default="open")
     escalation_level: Mapped[int] = mapped_column(Integer, default=0)
     updated_at: Mapped[datetime] = mapped_column(default=utcnow)
@@ -185,16 +188,22 @@ class AlertAction(Base):
 
 
 class Clip(Base):
+    """A snapshot, event clip or Rewind minute uploaded by a room phone (file under data_dir/clips)."""
+
     __tablename__ = "clips"
-    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
-    baby_id: Mapped[uuid.UUID] = mapped_column(Uuid, index=True)
+    __table_args__ = (Index("ix_clips_baby_ts", "baby_id", "ts"),)
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True)
+    baby_id: Mapped[uuid.UUID] = mapped_column(Uuid)
     device_id: Mapped[uuid.UUID] = mapped_column(Uuid)
-    event_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
-    ts: Mapped[datetime]
-    duration_s: Mapped[float] = mapped_column(Float)
-    kind: Mapped[str] = mapped_column(String(15), default="event")  # event | memory | snapshot
-    stored_on: Mapped[str] = mapped_column(String(10), default="device")  # device | cloud
-    uri: Mapped[str | None] = mapped_column(Text)
+    event_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, nullable=True)
+    request_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    ts: Mapped[datetime]  # start of the clip
+    duration_s: Mapped[float] = mapped_column(Float, default=0)
+    kind: Mapped[str] = mapped_column(String(15))  # snapshot | event | rewind | memory
+    content_type: Mapped[str] = mapped_column(String(40))
+    size_bytes: Mapped[int] = mapped_column(Integer)
+    path: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
 
 
 class Medicine(Base):

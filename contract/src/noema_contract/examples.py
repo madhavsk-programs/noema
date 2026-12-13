@@ -27,6 +27,8 @@ from .models import (
     Reading,
     ReadingEnvelope,
     SetZones,
+    Signal,
+    SignalEnvelope,
     Severity,
     SleepState,
     Source,
@@ -102,6 +104,11 @@ def all_examples() -> dict[str, object]:
         "alert_update": AlertUpdateEnvelope(
             id=_id(7), baby_id=BABY, source=Source.family, ts=T0 + timedelta(minutes=13),
             payload=AlertUpdate(alert_id=_id(60), action="with_baby", by_user_id=PARENT),
+        ),
+        "signal_offer": SignalEnvelope(
+            id=_id(9), baby_id=BABY, device_id=DEVICE, source=Source.family, ts=T0,
+            payload=Signal(session_id="live-7f3a", kind="offer", talk_back=True,
+                           sdp="v=0\r\no=- 4611731400430051336 2 IN IP4 127.0.0.1\r\n..."),
         ),
         "command_set_zones": CommandEnvelope(
             id=_id(8), baby_id=BABY, device_id=DEVICE, source=Source.family, ts=T0,

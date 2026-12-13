@@ -1,0 +1,153 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">NOEMA</string>
+    <string name="tagline">Understanding what words cannot express.</string>
+
+    <!-- sign in -->
+    <string name="server">NOEMA server</string>
+    <string name="server_hint">For example http://192.168.1.10:8000</string>
+    <string name="email">Email</string>
+    <string name="password">Password</string>
+    <string name="sign_in">Sign in</string>
+    <string name="signing_in">Signing in…</string>
+
+    <!-- navigation -->
+    <string name="tab_now">Now</string>
+    <string name="tab_timeline">Timeline</string>
+    <string name="tab_alerts">Alerts</string>
+    <string name="settings">Settings</string>
+    <string name="back">Back</string>
+    <string name="close">Close</string>
+    <string name="done">Done</string>
+    <string name="connected">Connected to NOEMA</string>
+    <string name="reconnecting">Reconnecting…</string>
+
+    <!-- status -->
+    <string name="status_waiting">Waiting for the room phone</string>
+    <string name="status_blocked">Camera is blocked</string>
+    <string name="status_crying">Crying</string>
+    <string name="status_asleep">Asleep</string>
+    <string name="status_awake">Awake</string>
+    <string name="in_room">In the %1$s</string>
+    <string name="someone_with">Someone is with %1$s</string>
+    <string name="no_adult">No adult in the room</string>
+
+    <!-- alerts -->
+    <string name="im_with_baby">I\'m with the baby</string>
+    <string name="someone_is_with_baby">Someone is with the baby</string>
+    <string name="confidence">How sure: %1$s</string>
+    <string name="conf_high">high</string>
+    <string name="conf_medium">medium</string>
+    <string name="conf_low">low</string>
+    <string name="usual">usual: %1$s</string>
+    <string name="no_alerts">No alerts this week.</string>
+    <string name="watch_clip">Watch clip</string>
+    <string name="photo_of_event">Photo from the room phone at the time of this event</string>
+    <string name="channel_alerts">NOEMA alerts</string>
+    <string name="channel_alerts_desc">Crying, safety and room-phone alerts about your baby</string>
+    <string name="channel_updates">NOEMA updates</string>
+
+    <!-- room phones -->
+    <string name="room_phones">Room phones</string>
+    <string name="no_room_phone">No room phone yet. Add one below.</string>
+    <string name="online">Online</string>
+    <string name="offline">Offline</string>
+    <string name="battery">Battery %1$d%%</string>
+    <string name="charging">(charging)</string>
+    <string name="rewind_minutes">Rewind: %1$d min</string>
+    <string name="demo_video_on">Playing a recorded video</string>
+    <string name="live">Live</string>
+    <string name="rewind">Rewind</string>
+    <string name="add_room_phone">Add a room phone</string>
+
+    <!-- soothe -->
+    <string name="soothe">Soothe</string>
+    <string name="lullaby">Lullaby</string>
+    <string name="white_noise">White noise</string>
+    <string name="shush">Shush</string>
+    <string name="stop_sound">Stop sound</string>
+    <string name="night_light">Night light</string>
+    <string name="sent">Sent to the room phone</string>
+    <string name="could_not_send">Could not reach the room phone</string>
+
+    <!-- caregiver -->
+    <string name="caregiver_hello">Namaste, %1$s</string>
+    <string name="all_calm">All calm. NOEMA is watching %1$s.</string>
+
+    <!-- live -->
+    <string name="live_connecting">Connecting…</string>
+    <string name="live_live">Live</string>
+    <string name="live_failed">Could not connect. Are both phones online?</string>
+    <string name="live_ended">The room phone ended the live view</string>
+    <string name="not_connected">Not connected to NOEMA. Check the internet.</string>
+    <string name="hold_to_talk">Hold to talk</string>
+    <string name="talking">Talking… let go to stop</string>
+    <string name="live_video_of">Live video from %1$s</string>
+
+    <!-- timeline -->
+    <string name="timeline_empty">Nothing in the last 24 hours.</string>
+    <string name="fell_asleep">Fell asleep</string>
+    <string name="woke_up">Woke up</string>
+    <string name="cried_for">Cried for %1$d min %2$d s</string>
+    <string name="maybe">Maybe %1$s</string>
+    <string name="coughed">Coughed</string>
+    <string name="entered_zone">%1$s entered %2$s</string>
+    <string name="left_zone">%1$s left %2$s</string>
+    <string name="near">%1$s near %2$s</string>
+    <string name="room_phone_status">Room phone: %1$s</string>
+    <string name="ate">Ate %1$s</string>
+    <string name="fed_ml">Fed %1$d ml</string>
+    <string name="diaper">Diaper</string>
+    <string name="wet">wet</string>
+    <string name="dirty">dirty</string>
+    <string name="minutes">%1$d min</string>
+    <string name="growth_check">Growth check</string>
+
+    <!-- rewind -->
+    <string name="rewind_title">Rewind · %1$s</string>
+    <string name="rewind_pick">Pick a moment below to watch it.</string>
+    <string name="rewind_loading">Getting the video from the room phone</string>
+    <string name="rewind_nothing">The room phone has no recording for that moment.</string>
+    <string name="rewind_none_yet">No recording yet. Rewind starts once the room phone has been running for a minute.</string>
+    <string name="rewind_at">Watch from %1$s</string>
+    <string name="rewind_available">%1$.1f hours available on the room phone</string>
+    <string name="prev_minute">1 min earlier</string>
+    <string name="next_minute">1 min later</string>
+    <string name="watch_this_moment">Watch this moment</string>
+    <string name="jump_to_event">Jump to an event</string>
+    <string name="recorded_video">Recorded video from the room phone</string>
+
+    <!-- pairing -->
+    <string name="pair_steps">1. Install NOEMA Room on the old phone.\n2. Open it and tap “Scan QR code”.\n3. Point it at this code.</string>
+    <string name="pair_qr_description">Pairing QR code. Code %1$s</string>
+    <string name="or_type_code">Or type this code and %1$s on the room phone.</string>
+    <string name="new_code">New code</string>
+
+    <!-- settings -->
+    <string name="accessibility">Accessibility</string>
+    <string name="speak_alerts">Read alerts aloud</string>
+    <string name="speak_alerts_desc">The phone speaks each new alert, so you don\'t need to read the screen.</string>
+    <string name="large_text">Larger text</string>
+    <string name="large_text_desc">Makes all text bigger, on top of your phone\'s font size.</string>
+    <string name="language">App language (English / हिन्दी)</string>
+    <string name="privacy_settings">Privacy and recording</string>
+    <string name="snapshots_title">Photos with events</string>
+    <string name="snapshots_desc">Send a small photo when something happens, shown in the timeline.</string>
+    <string name="event_clips_title">Video clips for urgent alerts</string>
+    <string name="event_clips_desc">Send the minute of video around urgent alerts. Off by default.</string>
+    <string name="rewind_hours_title">Rewind on the room phone</string>
+    <string name="rewind_hours_desc">How much video the room phone keeps. It stays on that phone until you ask to watch.</string>
+    <string name="off">Off</string>
+    <string name="hours">%1$d h</string>
+    <string name="privacy_title">What left the room phones (24 h)</string>
+    <string name="privacy_frames">%1$d camera frames analysed on the phone</string>
+    <string name="privacy_events">%1$d events sent</string>
+    <string name="privacy_uploads">%1$d photos (%2$s MB) · %3$s MB of video you asked for</string>
+    <string name="privacy_note">Video and sound are analysed on the room phone. Nothing else is uploaded.</string>
+    <string name="video_source">Demo: recorded video</string>
+    <string name="video_source_desc">Make a room phone analyse a recorded video instead of its camera.</string>
+    <string name="use_camera">Camera</string>
+    <string name="account">Account</string>
+    <string name="signed_in_as">Signed in as %1$s (%2$s)</string>
+    <string name="sign_out">Sign out</string>
+</resources>

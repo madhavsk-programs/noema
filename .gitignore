@@ -9,7 +9,7 @@ __pycache__/
 *.db
 *.db-journal
 .env
-data/
+/data/
 demo/out/
 
 # Secrets (never commit)
@@ -40,3 +40,6 @@ assets/media/
 # OS
 .DS_Store
 Thumbs.db
+
+# Firebase and other keys (never commit)
+secrets/

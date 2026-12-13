@@ -12,6 +12,18 @@ class Settings(BaseSettings):
     pairing_code_minutes: int = 10
     fcm_credentials: str | None = None
     timezone: str = "Asia/Kolkata"
+    data_dir: str = "data"  # uploaded snapshots and clips (git-ignored)
+    max_upload_mb: int = 60
+    # How long uploads are kept on the backend (the room phone keeps its own Rewind).
+    keep_rewind_hours: int = 24
+    keep_event_clip_days: int = 7
+    keep_snapshot_days: int = 7
+    # WebRTC: STUN finds each phone's public address; TURN relays video when phones
+    # can't connect directly (e.g. mobile data). Add a TURN server for demos across networks.
+    stun_urls: list[str] = ["stun:stun.l.google.com:19302"]
+    turn_url: str | None = None
+    turn_username: str | None = None
+    turn_credential: str | None = None
 
     @property
     def is_postgres(self) -> bool:

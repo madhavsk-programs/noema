@@ -140,6 +140,32 @@
           "title": "Source Event Ids",
           "type": "array"
         },
+        "snapshot_id": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Snapshot Id"
+        },
+        "clip_id": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Clip Id"
+        },
         "status": {
           "$ref": "#/$defs/AlertStatus",
           "default": "open"
@@ -572,6 +598,140 @@
       "title": "CareLogEnvelope",
       "type": "object"
     },
+    "ClipEnvelope": {
+      "additionalProperties": false,
+      "properties": {
+        "schema_version": {
+          "const": "1.0",
+          "default": "1.0",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "id": {
+          "format": "uuid",
+          "title": "Id",
+          "type": "string"
+        },
+        "baby_id": {
+          "format": "uuid",
+          "title": "Baby Id",
+          "type": "string"
+        },
+        "device_id": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Device Id"
+        },
+        "source": {
+          "$ref": "#/$defs/Source"
+        },
+        "ts": {
+          "format": "date-time",
+          "title": "Ts",
+          "type": "string"
+        },
+        "type": {
+          "const": "clip",
+          "default": "clip",
+          "title": "Type",
+          "type": "string"
+        },
+        "payload": {
+          "$ref": "#/$defs/ClipInfo"
+        }
+      },
+      "required": [
+        "baby_id",
+        "source",
+        "ts",
+        "payload"
+      ],
+      "title": "ClipEnvelope",
+      "type": "object"
+    },
+    "ClipInfo": {
+      "additionalProperties": false,
+      "description": "A photo or video uploaded by a room phone (snapshot, event clip or Rewind minute).\nAnnounced by the backend once stored; fetch it from GET /v1/clips/{clip_id}/file.",
+      "properties": {
+        "clip_id": {
+          "format": "uuid",
+          "title": "Clip Id",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "snapshot",
+            "event",
+            "rewind",
+            "memory"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "start": {
+          "format": "date-time",
+          "title": "Start",
+          "type": "string"
+        },
+        "duration_s": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Duration S",
+          "type": "number"
+        },
+        "content_type": {
+          "title": "Content Type",
+          "type": "string"
+        },
+        "size_bytes": {
+          "minimum": 0,
+          "title": "Size Bytes",
+          "type": "integer"
+        },
+        "event_id": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Event Id"
+        },
+        "request_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Request Id"
+        }
+      },
+      "required": [
+        "clip_id",
+        "kind",
+        "start",
+        "content_type",
+        "size_bytes"
+      ],
+      "title": "ClipInfo",
+      "type": "object"
+    },
     "CommandEnvelope": {
       "additionalProperties": false,
       "properties": {
@@ -621,10 +781,10 @@
         "payload": {
           "discriminator": {
             "mapping": {
-              "live_start": "#/$defs/LiveStart",
-              "live_stop": "#/$defs/LiveStop",
               "night_light": "#/$defs/NightLight",
               "play_sound": "#/$defs/PlaySound",
+              "rewind_request": "#/$defs/RewindRequest",
+              "set_settings": "#/$defs/SetSettings",
               "set_zones": "#/$defs/SetZones",
               "snapshot": "#/$defs/TakeSnapshot",
               "stop_sound": "#/$defs/StopSound",
@@ -649,10 +809,10 @@
               "$ref": "#/$defs/SetZones"
             },
             {
-              "$ref": "#/$defs/LiveStart"
+              "$ref": "#/$defs/SetSettings"
             },
             {
-              "$ref": "#/$defs/LiveStop"
+              "$ref": "#/$defs/RewindRequest"
             },
             {
               "$ref": "#/$defs/UseVideoSource"
@@ -1161,6 +1321,34 @@
       "title": "DeviceHealthDetection",
       "type": "object"
     },
+    "DeviceSettings": {
+      "additionalProperties": false,
+      "description": "Privacy and recording choices, set by parents and pushed to every room phone.",
+      "properties": {
+        "snapshots": {
+          "default": true,
+          "description": "send a small photo with each event (timeline thumbnails)",
+          "title": "Snapshots",
+          "type": "boolean"
+        },
+        "event_clips": {
+          "default": false,
+          "description": "upload the video minute around urgent/emergency events",
+          "title": "Event Clips",
+          "type": "boolean"
+        },
+        "rewind_hours": {
+          "default": 4,
+          "description": "hours of Rewind kept on the phone; 0 = off",
+          "maximum": 4,
+          "minimum": 0,
+          "title": "Rewind Hours",
+          "type": "number"
+        }
+      },
+      "title": "DeviceSettings",
+      "type": "object"
+    },
     "DiaperLog": {
       "additionalProperties": false,
       "properties": {
@@ -1613,6 +1801,65 @@
           "description": "minutes of Rewind recording available",
           "title": "Rewind Minutes"
         },
+        "rewind_from": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "start of the oldest Rewind minute on the phone",
+          "title": "Rewind From"
+        },
+        "video_source": {
+          "default": "camera",
+          "enum": [
+            "camera",
+            "file"
+          ],
+          "title": "Video Source",
+          "type": "string"
+        },
+        "video_files": {
+          "description": "recorded videos the phone can analyse instead of the camera",
+          "items": {
+            "type": "string"
+          },
+          "title": "Video Files",
+          "type": "array"
+        },
+        "frames_analysed": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "camera frames analysed on the phone since start",
+          "title": "Frames Analysed"
+        },
+        "bytes_sent": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "bytes of event data sent to the backend since start",
+          "title": "Bytes Sent"
+        },
         "app_version": {
           "anyOf": [
             {
@@ -1699,49 +1946,42 @@
       "title": "HeartbeatEnvelope",
       "type": "object"
     },
-    "LiveStart": {
+    "IceCandidate": {
       "additionalProperties": false,
       "properties": {
-        "action": {
-          "const": "live_start",
-          "default": "live_start",
-          "title": "Action",
+        "candidate": {
+          "title": "Candidate",
           "type": "string"
         },
-        "session_id": {
-          "title": "Session Id",
-          "type": "string"
+        "sdp_mid": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Sdp Mid"
         },
-        "talk_back": {
-          "default": false,
-          "title": "Talk Back",
-          "type": "boolean"
+        "sdp_mline_index": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Sdp Mline Index"
         }
       },
       "required": [
-        "session_id"
+        "candidate"
       ],
-      "title": "LiveStart",
-      "type": "object"
-    },
-    "LiveStop": {
-      "additionalProperties": false,
-      "properties": {
-        "action": {
-          "const": "live_stop",
-          "default": "live_stop",
-          "title": "Action",
-          "type": "string"
-        },
-        "session_id": {
-          "title": "Session Id",
-          "type": "string"
-        }
-      },
-      "required": [
-        "session_id"
-      ],
-      "title": "LiveStop",
+      "title": "IceCandidate",
       "type": "object"
     },
     "MedicineLog": {
@@ -2281,6 +2521,41 @@
       "title": "ReadingEnvelope",
       "type": "object"
     },
+    "RewindRequest": {
+      "additionalProperties": false,
+      "description": "Ask a room phone to upload the Rewind minutes between start and end (max 10 minutes).",
+      "properties": {
+        "action": {
+          "const": "rewind_request",
+          "default": "rewind_request",
+          "title": "Action",
+          "type": "string"
+        },
+        "request_id": {
+          "maxLength": 64,
+          "minLength": 4,
+          "title": "Request Id",
+          "type": "string"
+        },
+        "start": {
+          "format": "date-time",
+          "title": "Start",
+          "type": "string"
+        },
+        "end": {
+          "format": "date-time",
+          "title": "End",
+          "type": "string"
+        }
+      },
+      "required": [
+        "request_id",
+        "start",
+        "end"
+      ],
+      "title": "RewindRequest",
+      "type": "object"
+    },
     "RoomConditionDetection": {
       "additionalProperties": false,
       "properties": {
@@ -2352,6 +2627,25 @@
       "title": "RoomConditionDetection",
       "type": "object"
     },
+    "SetSettings": {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "const": "set_settings",
+          "default": "set_settings",
+          "title": "Action",
+          "type": "string"
+        },
+        "settings": {
+          "$ref": "#/$defs/DeviceSettings"
+        }
+      },
+      "required": [
+        "settings"
+      ],
+      "title": "SetSettings",
+      "type": "object"
+    },
     "SetZones": {
       "additionalProperties": false,
       "properties": {
@@ -2384,6 +2678,121 @@
       ],
       "title": "Severity",
       "type": "string"
+    },
+    "Signal": {
+      "additionalProperties": false,
+      "description": "WebRTC set-up for live video / talk back, relayed (not stored) by the backend.\n\nThe viewing app sends `offer` to one room phone (envelope device_id = that phone);\nthe room phone replies `answer`; both send `ice` candidates; either sends `hangup`.\nVideo and audio then flow phone-to-phone, never through the backend.",
+      "properties": {
+        "session_id": {
+          "maxLength": 64,
+          "minLength": 4,
+          "title": "Session Id",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "offer",
+            "answer",
+            "ice",
+            "hangup"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "sdp": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Sdp"
+        },
+        "candidate": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/IceCandidate"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "talk_back": {
+          "default": false,
+          "title": "Talk Back",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "session_id",
+        "kind"
+      ],
+      "title": "Signal",
+      "type": "object"
+    },
+    "SignalEnvelope": {
+      "additionalProperties": false,
+      "properties": {
+        "schema_version": {
+          "const": "1.0",
+          "default": "1.0",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "id": {
+          "format": "uuid",
+          "title": "Id",
+          "type": "string"
+        },
+        "baby_id": {
+          "format": "uuid",
+          "title": "Baby Id",
+          "type": "string"
+        },
+        "device_id": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Device Id"
+        },
+        "source": {
+          "$ref": "#/$defs/Source"
+        },
+        "ts": {
+          "format": "date-time",
+          "title": "Ts",
+          "type": "string"
+        },
+        "type": {
+          "const": "signal",
+          "default": "signal",
+          "title": "Type",
+          "type": "string"
+        },
+        "payload": {
+          "$ref": "#/$defs/Signal"
+        }
+      },
+      "required": [
+        "baby_id",
+        "source",
+        "ts",
+        "payload"
+      ],
+      "title": "SignalEnvelope",
+      "type": "object"
     },
     "SleepLog": {
       "additionalProperties": false,
@@ -2889,10 +3298,12 @@
       "alert": "#/$defs/AlertEnvelope",
       "alert_update": "#/$defs/AlertUpdateEnvelope",
       "care_log": "#/$defs/CareLogEnvelope",
+      "clip": "#/$defs/ClipEnvelope",
       "command": "#/$defs/CommandEnvelope",
       "detection": "#/$defs/DetectionEnvelope",
       "heartbeat": "#/$defs/HeartbeatEnvelope",
-      "reading": "#/$defs/ReadingEnvelope"
+      "reading": "#/$defs/ReadingEnvelope",
+      "signal": "#/$defs/SignalEnvelope"
     },
     "propertyName": "type"
   },
@@ -2917,6 +3328,12 @@
     },
     {
       "$ref": "#/$defs/CommandEnvelope"
+    },
+    {
+      "$ref": "#/$defs/SignalEnvelope"
+    },
+    {
+      "$ref": "#/$defs/ClipEnvelope"
     }
   ],
   "$schema": "https://json-schema.org/draft/2020-12/schema",

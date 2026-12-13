@@ -1,0 +1,16 @@
+{
+  "schema_version": "1.0",
+  "id": "00000000-0000-4000-8000-000000000009",
+  "baby_id": "00000000-0000-4000-8000-0000000000a1",
+  "device_id": "00000000-0000-4000-8000-0000000000d1",
+  "source": "family",
+  "ts": "2026-12-13T14:00:00+05:30",
+  "type": "signal",
+  "payload": {
+    "session_id": "live-7f3a",
+    "kind": "offer",
+    "sdp": "v=0\r\no=- 4611731400430051336 2 IN IP4 127.0.0.1\r\n...",
+    "candidate": null,
+    "talk_back": true
+  }
+}

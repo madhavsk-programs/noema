@@ -61,7 +61,9 @@ async def seed(db: Database, cfg: DemoConfig, reset: bool, out_dir: Path | None 
             u = User(name=name, email=email, password_hash=hash_password(DEMO_PASSWORD), language=lang)
             s.add(u)
             users[email] = u
-        baby = Baby(name="Aarav", date_of_birth=cfg.date_of_birth, sex="male", blood_group="B+", allergies=[])
+        # Demo: photos and event clips on, so the judges see them (both are off/on choices for parents).
+        baby = Baby(name="Aarav", date_of_birth=cfg.date_of_birth, sex="male", blood_group="B+", allergies=[],
+                    settings={"snapshots": True, "event_clips": True, "rewind_hours": 4})
         s.add(baby)
         await s.flush()
         for _name, email, role, order, _lang in DEMO_PEOPLE:
@@ -70,6 +72,11 @@ async def seed(db: Database, cfg: DemoConfig, reset: bool, out_dir: Path | None 
         device = Device(baby_id=baby.id, name="Nursery phone (old Redmi)", room="Nursery",
                         token_hash=token_hash, zones=ZONES)
         s.add(device)
+        kitchen_token, kitchen_hash = new_device_token()
+        kitchen = Device(baby_id=baby.id, name="Kitchen phone (old Samsung)", room="Kitchen", token_hash=kitchen_hash,
+                         zones=[{"zone_id": "z-stove", "name": "Stove", "kind": "danger", "polygon": [
+                             {"x": 0.55, "y": 0.2}, {"x": 0.95, "y": 0.2}, {"x": 0.95, "y": 0.7}, {"x": 0.55, "y": 0.7}]}])
+        s.add(kitchen)
         await s.flush()
         med = Medicine(baby_id=baby.id, name="Vitamin D3 drops", strength="400 IU per dose", form="drops",
                        instructions="400 IU once daily in the morning", status="approved", source="manual")
@@ -93,6 +100,7 @@ async def seed(db: Database, cfg: DemoConfig, reset: bool, out_dir: Path | None 
         "accounts": [{"name": n, "email": e, "role": r.value} for n, e, r, _, _ in DEMO_PEOPLE],
         "baby_id": str(baby.id),
         "room_phone": {"device_id": str(device.id), "device_token": token},
+        "kitchen_phone": {"device_id": str(kitchen.id), "device_token": kitchen_token},
     }
     if out_dir is not None:
         out_dir.mkdir(parents=True, exist_ok=True)

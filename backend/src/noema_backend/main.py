@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import asyncio
+import contextlib
 import logging
 from contextlib import asynccontextmanager
 
@@ -12,13 +14,17 @@ from .config import get_settings
 from .db import get_database
 from .hub import Hub
 from .notify import build_notifier
-from .routers import auth, babies, data, ws
+from .routers import auth, babies, data, media, rtc, ws
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     await get_database().create_all()
+    retention = asyncio.create_task(media.retention_loop())
     yield
+    retention.cancel()
+    with contextlib.suppress(asyncio.CancelledError):
+        await retention
 
 
 def create_app() -> FastAPI:
@@ -33,7 +39,7 @@ def create_app() -> FastAPI:
         allow_methods=["*"],
         allow_headers=["*"],
     )
-    for r in (auth.router, babies.router, data.router, ws.router):
+    for r in (auth.router, babies.router, data.router, media.router, rtc.router, ws.router):
         app.include_router(r)
 
     @app.get("/healthz", tags=["meta"])

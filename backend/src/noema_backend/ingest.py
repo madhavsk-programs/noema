@@ -136,6 +136,7 @@ async def store(session: AsyncSession, env: Envelope) -> bool:
                 confidence_level=a.confidence.level.value, confidence_score=a.confidence.score,
                 recommended_action=a.recommended_action,
                 source_event_ids=[str(i) for i in a.source_event_ids],
+                snapshot_id=a.snapshot_id, clip_id=a.clip_id,
                 status=a.status.value, escalation_level=a.escalation_level, updated_at=to_utc(env.ts),
             ))
             return True

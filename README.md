@@ -16,8 +16,8 @@ A spare Android phone becomes an AI room monitor that learns one baby's normal a
 | `contract/` | Event contract shared by everything (Python source → JSON Schema) | Phase 0 ✅ |
 | `backend/` | FastAPI API, event intake, WebSockets, roles, push, engine hook | Phase 0 ✅ |
 | `demo/` | Demo family + a week of realistic history for Aarav | Phase 0 ✅ |
-| `room-app/` | Room phone app (Kotlin) | Phase 1 |
-| `family-app/` | Parent + caregiver app (Flutter) | Phase 1 |
+| `room-app/` | Room phone app (Kotlin) | Phase 1–2 ✅ builds, not yet tested on a phone |
+| `family-app/` | Parent, grandparent and caregiver app (Kotlin + Compose, accessibility first) | Phase 1–2 ✅ builds, not yet tested on a phone |
 | `ml/` | On-phone model training and export | Phase 1+ |
 | `reasoner/` | NOEMA-Reasoner dataset and Adaption training | Phase 7 (dataset can start now) |
 | `doctor-web/` | Doctor dashboard (React) | Phase 8 |
@@ -36,13 +36,31 @@ uv run python -m noema_backend.main
 - Demo logins (all with the password in `demo/out/demo_credentials.json`): `priya@noema.demo` and `rohan@noema.demo` (parents), `dadi@noema.demo` (grandparent), `sunita@noema.demo` (nanny), `dr.mehta@noema.demo` (doctor).
 - The room phone's token is in `demo/out/demo_credentials.json` too.
 
+Simulate room phones (no real phone needed):
+
+```
+uv run python -m noema_demo.simulator --minute 5
+uv run python -m noema_demo.simulator --phone kitchen
+```
+
+Build the Android apps (JDK 17+, Android SDK in `C:\Android\sdk`):
+
+```
+cd room-app;   .\gradlew.bat :app:assembleDebug
+cd family-app; .\gradlew.bat :app:assembleDebug
+```
+
 Run the tests:
 
 ```
 uv run python -m pytest
 ```
 
-> **Windows note:** use `uv run python -m ...` rather than the `.exe` shortcuts (`pytest`, `noema-seed`). Windows Smart App Control can block those unsigned launchers. For the same reason SQLAlchemy is built without its compiled parts (see `pyproject.toml`).
+> **Windows note:** Smart App Control on this laptop blocks unsigned programs:
+> - Use `uv run python -m ...` rather than `.exe` shortcuts like `pytest` and `noema-seed`.
+> - SQLAlchemy is built without its compiled parts (see `pyproject.toml`).
+> - Flutter isn't used: its `dart.exe` is blocked.
+> - The Android SDK uses the classic command-line tools (version 15859902), because the newest ones wrap a blocked "Android CLI".
 
 ### PostgreSQL + TimescaleDB (optional)
 

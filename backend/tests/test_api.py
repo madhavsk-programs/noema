@@ -52,7 +52,8 @@ def test_device_sends_and_parent_reads(client, family):
     h, b = family["parent"]["h"], family["baby_id"]
     assert len(client.get(f"/v1/babies/{b}/readings", headers=h).json()) == 1
     tl = client.get(f"/v1/babies/{b}/timeline", headers=h).json()
-    assert [i["kind"] for i in tl] == ["cry"]
+    assert [i["kind"] for i in tl if i["type"] == "detection"] == ["cry"]
+    assert [i["kind"] for i in tl if i["type"] == "alert"] == ["crying:cry_started"]
     devs = client.get(f"/v1/babies/{b}/devices", headers=h).json()
     assert devs[0]["last_heartbeat"]["battery_pct"] == 81
 
@@ -98,6 +99,8 @@ def test_live_websockets(client, family):
         assert dev.receive_json() == {"ack": [cry["id"]], "duplicates": []}
         got = app.receive_json()
         assert got["type"] == "detection" and got["payload"]["kind"] == "cry"
+        alert = app.receive_json()  # the engine's "started crying" alert follows
+        assert alert["type"] == "alert" and alert["payload"]["title"] == "Aarav started crying"
 
         # parent -> room phone: draw a danger zone
         cmd = {"type": "command", "id": str(uuid4()), "baby_id": b, "source": "family", "ts": now(),
@@ -125,6 +128,7 @@ def test_bad_device_token_is_refused(client):
 
 
 def test_engine_alert_is_stored_pushed_and_acknowledged(client, family, monkeypatch):
+    """Uses a stand-in engine so this test only checks storage, push and acknowledgement."""
     async def fake_engine(session, env):
         if env.type == "detection" and env.payload.kind == "cry":
             return [AlertEnvelope(baby_id=env.baby_id, source=Source.engine, ts=env.ts, payload=Alert(
@@ -148,3 +152,26 @@ def test_engine_alert_is_stored_pushed_and_acknowledged(client, family, monkeypa
            "payload": {"alert_id": alerts[0]["alert_id"], "action": "with_baby"}}
     assert client.post(f"/v1/babies/{b}/envelopes", headers=p["h"], json=ack).json()["accepted"] == 1
     assert client.get(f"/v1/babies/{b}/alerts", headers=p["h"]).json()[0]["status"] == "acknowledged"
+
+
+def test_live_video_signaling_is_relayed(client, family):
+    b, d = family["baby_id"], family["device_id"]
+    assert client.get("/v1/rtc-config", headers=family["parent"]["h"]).json()["ice_servers"][0]["urls"]
+    with client.websocket_connect(f"/ws/device?token={family['device_token']}") as dev, \
+         client.websocket_connect(f"/ws/app?token={family['parent']['token']}&baby_id={b}") as app:
+        app.receive_json()  # hello
+        offer = {"type": "signal", "id": str(uuid4()), "baby_id": b, "device_id": d, "source": "family",
+                 "ts": now(), "payload": {"session_id": "live-1", "kind": "offer", "sdp": "v=0..."}}
+        app.send_json(offer)
+        assert dev.receive_json()["payload"]["kind"] == "offer"
+        assert app.receive_json()["ok"] == {"delivered_to_devices": 1}
+
+        answer = {"type": "signal", "id": str(uuid4()), "baby_id": b, "device_id": d, "source": "room",
+                  "ts": now(), "payload": {"session_id": "live-1", "kind": "answer", "sdp": "v=0..."}}
+        dev.send_json(answer)
+        assert dev.receive_json()["ack"] == [answer["id"]]
+        got = app.receive_json()
+        assert got["type"] == "signal" and got["payload"]["kind"] == "answer"
+
+    # signals are relayed, never stored
+    assert client.get(f"/v1/babies/{b}/timeline", headers=family["parent"]["h"]).json() == []

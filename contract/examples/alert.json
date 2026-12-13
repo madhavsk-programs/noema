@@ -40,6 +40,8 @@
     "source_event_ids": [
       "00000000-0000-4000-8000-000000000002"
     ],
+    "snapshot_id": null,
+    "clip_id": null,
     "status": "open",
     "escalation_level": 0
   }

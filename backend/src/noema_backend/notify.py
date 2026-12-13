@@ -35,7 +35,7 @@ class LogNotifier(Notifier):
 
 class FcmNotifier(Notifier):
     def __init__(self, credentials_path: str):
-        import firebase_admin  # optional dependency: uv sync --extra fcm
+        import firebase_admin
         from firebase_admin import credentials
 
         if not firebase_admin._apps:
@@ -50,9 +50,16 @@ class FcmNotifier(Notifier):
             tokens=msg.tokens,
             notification=messaging.Notification(title=msg.title, body=msg.body),
             data=msg.data,
-            android=messaging.AndroidConfig(priority="high" if msg.urgent else "normal"),
+            android=messaging.AndroidConfig(
+                priority="high" if msg.urgent else "normal",
+                notification=messaging.AndroidNotification(channel_id="noema_alerts", default_sound=True),
+            ),
         )
-        await asyncio.to_thread(messaging.send_each_for_multicast, message)
+        resp = await asyncio.to_thread(messaging.send_each_for_multicast, message)
+        for token, r in zip(msg.tokens, resp.responses):
+            if not r.success:
+                log.warning("FCM push to %s... failed: %s", token[:12], r.exception)
+        log.info("FCM push '%s': %d sent, %d failed", msg.title, resp.success_count, resp.failure_count)
 
 
 def build_notifier(credentials_path: str | None) -> Notifier:

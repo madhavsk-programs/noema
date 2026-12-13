@@ -1,12 +1,13 @@
 """Live connections.
 
 /ws/device?token=<device token>
-    Room phone. Sends envelopes (one object or a list); receives `command` envelopes.
+    Room phone. Sends envelopes (one object or a list); receives `command` and `signal`
+    envelopes. Its `signal` envelopes (WebRTC answer / ICE) are relayed to viewing apps.
     Each message is answered with {"ack": [ids], "duplicates": [ids]} or {"error": "..."}.
 
 /ws/app?token=<user token>&baby_id=<uuid>
     Family app / doctor dashboard. Receives every new envelope for the baby that the
-    user's role may see. May send care_log, alert_update and command envelopes, answered
+    user's role may see. May send care_log, alert_update, command and signal envelopes, answered
     with {"ok": {...}} or {"error": "..."}.
 """
 
@@ -18,12 +19,13 @@ import uuid
 from fastapi import APIRouter, HTTPException, WebSocket, WebSocketDisconnect
 from pydantic import ValidationError
 
-from noema_contract.models import EnvelopeAdapter, EnvelopeListAdapter, Source
+from noema_contract.models import EnvelopeAdapter, EnvelopeListAdapter, SignalEnvelope, Source
 
 from ..db import get_database
 from ..deps import device_from_token, membership_role, user_from_token
 from ..hub import AppConn
 from ..ingest import Fanout, IngestError, ingest
+from ..roles import Perm
 from .data import handle_app_envelope
 
 router = APIRouter(tags=["live"])
@@ -63,6 +65,10 @@ async def device_socket(ws: WebSocket, token: str):
                     for env in envs:
                         if env.baby_id != device.baby_id or env.device_id != device.id or env.source != Source.room:
                             raise IngestError("envelope does not belong to this device")
+                        if isinstance(env, SignalEnvelope):  # live video set-up: relay, don't store
+                            await hub.broadcast(device.baby_id, env.model_dump(mode="json"), Perm.view_live)
+                            acked.append(str(env.id))
+                            continue
                         (acked if await ingest(session, env, _fanout(ws)) else dupes).append(str(env.id))
             except IngestError as e:
                 await ws.send_json({"error": str(e), "ack": acked, "duplicates": dupes})

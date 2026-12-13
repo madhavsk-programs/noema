@@ -9,12 +9,14 @@ from fastapi.testclient import TestClient
 from noema_backend.config import Settings
 from noema_backend.db import Database, set_database
 from noema_backend.main import create_app
+from noema_backend.notify import LogNotifier
 
 
 @pytest.fixture
 def client(tmp_path):
     set_database(Database(Settings(database_url=f"sqlite+aiosqlite:///{(tmp_path / 't.db').as_posix()}")))
     app = create_app()
+    app.state.notifier = LogNotifier()  # never send real pushes from tests, even if .env has FCM set
     with TestClient(app) as c:
         yield c
     set_database(None)

@@ -16,11 +16,12 @@ from noema_contract.models import (
     CareLogEnvelope,
     CommandEnvelope,
     Envelope,
+    SignalEnvelope,
     Source,
 )
 
 from ..deps import Access, baby_access, current_device, get_fanout, get_session
-from ..ingest import Fanout, IngestError, forward_command, ingest, to_utc
+from ..ingest import Fanout, IngestError, check_source, forward_command, ingest, to_utc
 from ..models import Alert, CareLog, Device, Event, Reading
 from ..roles import Perm
 
@@ -84,9 +85,19 @@ async def handle_app_envelope(env, role: str, user_id: uuid.UUID, session: Async
 
     try:
         match env:
+            case CommandEnvelope() if env.payload.action == "rewind_request":
+                need(Perm.view_live)  # watching the past is viewing, like live video
+                return CommandResult(delivered_to_devices=await forward_command(session, env, fan.hub))
             case CommandEnvelope():
                 need(Perm.send_commands)
                 return CommandResult(delivered_to_devices=await forward_command(session, env, fan.hub))
+            case SignalEnvelope():
+                need(Perm.view_live)
+                if env.device_id is None:
+                    raise HTTPException(status.HTTP_400_BAD_REQUEST, "signal needs the room phone's device_id")
+                check_source(env)
+                sent = await fan.hub.send_to_devices(env.baby_id, env.model_dump(mode="json"), env.device_id)
+                return CommandResult(delivered_to_devices=sent)
             case CareLogEnvelope():
                 need(Perm.write_care_logs)
                 env.payload.logged_by = user_id
@@ -188,6 +199,8 @@ def _alert(a: Alert) -> dict:
         "title": a.title, "message": a.message, "reasons": a.reasons,
         "confidence": {"level": a.confidence_level, "score": a.confidence_score},
         "recommended_action": a.recommended_action, "source_event_ids": a.source_event_ids,
+        "snapshot_id": str(a.snapshot_id) if a.snapshot_id else None,
+        "clip_id": str(a.clip_id) if a.clip_id else None,
         "status": a.status, "escalation_level": a.escalation_level, "updated_at": _iso(a.updated_at),
     }
 
