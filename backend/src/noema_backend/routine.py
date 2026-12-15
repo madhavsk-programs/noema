@@ -33,6 +33,7 @@ from .deps import Access, baby_access, get_fanout, get_session
 from .ingest import Fanout, ingest, to_utc
 from .notify import PushMessage
 from .roles import Perm
+from .timing import scaled
 
 router = APIRouter(prefix="/v1", tags=["daily care"])
 
@@ -104,7 +105,7 @@ async def today_status(session: AsyncSession, baby_id: uuid.UUID, now: datetime)
             state = "done"
         elif now < due - timedelta(minutes=10):
             state = "upcoming"
-        elif now <= due + PROMPT_MISSED_AFTER:
+        elif now <= due + scaled(PROMPT_MISSED_AFTER):
             state = "due"
         else:
             state = "missed"
@@ -207,7 +208,15 @@ async def care_summary(access: Access = Depends(baby_access), session: AsyncSess
     )).scalars().all()
     routine = await today_status(session, access.baby_id, now)
     last_feed = max((to_utc(lg.ts) for lg in logs if lg.kind == "feed"), default=None)
+    from .medicines import doses_today
+
+    doses = [d for d in await doses_today(session, access.baby_id, now) if d["kind"] == "scheduled"]
+    nxt = next((d for d in doses if d["status"] in ("due", "missed", "upcoming")), None)
     return {
+        "next_dose": {"name": nxt["name"], "time": nxt["time_of_day"], "amount": f"{nxt['amount']:g} {nxt['unit']}",
+                      "status": nxt["status"]} if nxt else None,
+        "doses_given": sum(1 for d in doses if d["status"] == "given"),
+        "doses_total": len(doses),
         "feeds": len(feeds),
         "bottle_ml": round(sum(f.get("amount_ml") or 0 for f in feeds if f.get("method") == "bottle")),
         "solids": [f.get("food") for f in feeds if f.get("method") == "solids" and f.get("food")],
@@ -280,10 +289,11 @@ async def tick(session: AsyncSession, fan: Fanout, now: datetime) -> int:
                 carers = [uid for uid, role in (await session.execute(
                     select(m.Membership.user_id, m.Membership.role).where(m.Membership.baby_id == baby.id))).all()
                     if role == "caregiver"]
-                text = st["title"] + (f": {st['details']}" if st.get("details") else "")
-                await fan.notifier.send(PushMessage(
-                    await tokens_for(session, baby.id, carers or None), f"Time for: {st['title']}", text,
-                    {"kind": "routine", "item_id": st["id"], "baby_id": str(baby.id)}, False))
+                from .reasoning import notify_people
+
+                await notify_people(session, fan.notifier, baby.id, carers or None, "routine",
+                                    {"kind": "routine", "item_id": st["id"], "baby_id": str(baby.id)},
+                                    title=st["title"], details=st.get("details"))
                 actions += 1
             if st["status"] == "missed" and p.missed_at is None:
                 p.missed_at = now

@@ -290,7 +290,7 @@ def _care_logs_for_day(week, p: People, day: date, plan: _DayPlan, at, rng: rand
 
     # Vitamin D3 drops every morning (one day of the week skipped, for the missed-dose story)
     skipped = day.toordinal() % 7 == 3
-    log(_m(9, 0) + j(5), MedicineLog, medicine_name="Vitamin D3 drops", amount=400, unit="IU",
+    log(_m(9, 0) + j(5), MedicineLog, medicine_name="Vitamin D3 drops", amount=1, unit="ml",
         status="skipped" if skipped else "given",
         note="Forgot in the morning rush" if skipped else None)
 

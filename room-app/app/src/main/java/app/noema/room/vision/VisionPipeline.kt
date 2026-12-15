@@ -8,6 +8,11 @@ import android.util.Log
 import android.util.Size
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
+import androidx.camera.core.Preview
+import android.view.Surface
+import androidx.camera.core.resolutionselector.AspectRatioStrategy
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import androidx.camera.core.resolutionselector.ResolutionSelector
 import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.lifecycle.ProcessCameraProvider
@@ -57,6 +62,20 @@ class VisionPipeline(
 
     fun interface FrameSink { fun onFrame(frame: Frame) }
 
+    /** What the AI sees right now, in upright normalised coordinates (0..1), drawn on the camera screen. */
+    data class Overlay(
+        val baby: RectF? = null,
+        val adults: List<RectF> = emptyList(),
+        val hazards: List<Pair<String, RectF>> = emptyList(),
+        val chest: RectF? = null,
+        val breathingRpm: Double? = null,
+        val faceCovered: Boolean = false,
+        val blocked: Boolean = false,
+        val motion: Float = 0f,
+        val sleep: String = "unknown",
+        val dangerZoneHit: String? = null,
+    )
+
     val sinks = CopyOnWriteArrayList<FrameSink>()
     @Volatile var zones: List<Zone> = emptyList()
     val framesAnalysed = AtomicLong(0)
@@ -69,6 +88,13 @@ class VisionPipeline(
         private set
     @Volatile var sourceFile: String? = null
         private set
+
+    /** Live camera preview for the room phone's own screen (bound with the analysis, both landscape). */
+    val preview: Preview = Preview.Builder()
+        .setTargetRotation(Surface.ROTATION_90)
+        .setResolutionSelector(ResolutionSelector.Builder()
+            .setAspectRatioStrategy(AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY).build())
+        .build()
 
     private val executor = Executors.newSingleThreadExecutor()
     private var detector: ObjectDetector? = null
@@ -186,13 +212,14 @@ class VisionPipeline(
                         .build()
                 )
                 .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                .setTargetRotation(Surface.ROTATION_90) // the room phone runs in landscape
                 .build()
             analysis.setAnalyzer(executor) { image ->
                 if (source == "camera") process(CameraFrame(image))
                 image.close()
             }
             p.unbindAll()
-            p.bindToLifecycle(owner, CameraSelector.DEFAULT_BACK_CAMERA, analysis)
+            p.bindToLifecycle(owner, CameraSelector.DEFAULT_BACK_CAMERA, preview, analysis)
         }, ContextCompat.getMainExecutor(context))
     }
 
@@ -236,8 +263,16 @@ class VisionPipeline(
 
         updateBlocked(mean, std, now)
         recentMotion = recentMotion * 0.9 + motion * 0.1
-        sleep.onMotion(motion, now)
-        sleep.evaluate(now)
+        overlayFlow.value = overlayFlow.value.copy(motion = recentMotion.toFloat().coerceIn(0f, 1f), blocked = blocked,
+            sleep = sleep.state, breathingRpm = breathingRpm)
+        // Sleep is judged only from the baby: with the camera blocked or no baby in view, stillness means
+        // nothing (an empty cot is perfectly still), so the state goes back to "unknown".
+        if (!blocked && tracker.confirmed && now - tracker.lastSeenMs < 10_000) {
+            sleep.onMotion(motion, now)
+            sleep.evaluate(now)
+        } else if (blocked || now - tracker.lastSeenMs > 60_000) {
+            sleep.unknown()
+        }
         trackBreathing(frame, motion, now)
 
         if (!blocked && now - lastDetectAt >= DETECT_EVERY_MS) {
@@ -260,11 +295,12 @@ class VisionPipeline(
         if (dark) {
             brightSince = 0
             if (darkSince == 0L) darkSince = now
-            if (!blocked && now - darkSince > 3000) { blocked = true; listener.onCameraBlocked(true) }
+            // Slow to decide "blocked", quicker to clear: a dim room must not flip it every minute.
+            if (!blocked && now - darkSince > 15_000) { blocked = true; listener.onCameraBlocked(true) }
         } else {
             darkSince = 0
             if (brightSince == 0L) brightSince = now
-            if (blocked && now - brightSince > 2000) { blocked = false; listener.onCameraBlocked(false) }
+            if (blocked && now - brightSince > 5_000) { blocked = false; listener.onCameraBlocked(false) }
         }
     }
 
@@ -288,13 +324,20 @@ class VisionPipeline(
                 "knife", "scissors" -> if (cat.score() >= 0.45f) hazards += Triple(cat.categoryName(), d.boundingBox(), cat.score())
             }
         }
-        // Baby candidates in order of preference: a doll/teddy, then the smallest person.
+        // Baby candidates in order of preference: a doll/teddy, then the smallest person who could be a baby:
+        // not adult-sized, not standing upright, and inside the cot if a cot zone is drawn. Without this, a
+        // parent alone in view became "the baby" (and the "baby alone" alert fired).
+        val cotZones = zones.filter { it.kind == "cot" }
+        fun babyLike(r: RectF): Boolean {
+            if (area(r) > 0.25f || r.height() > r.width() * 1.8f) return false
+            return cotZones.isEmpty() || cotZones.any { it.contains(r.centerX().toDouble(), r.centerY().toDouble()) }
+        }
         val high = dolls.filter { it.second >= 0.35f }.sortedByDescending { area(it.first) } +
-            persons.filter { it.second >= 0.4f }.sortedBy { area(it.first) }
+            persons.filter { it.second >= 0.4f && babyLike(it.first) }.sortedBy { area(it.first) }
         val low = (dolls + persons).filter { it.second < 0.35f }
         val match = tracker.update(high.map { BabyTracker.Candidate(it.first, it.second) },
             low.map { BabyTracker.Candidate(it.first, it.second) }, now)
-        babyBox = if (tracker.isLost(now)) null else tracker.box
+        babyBox = if (tracker.isLost(now) || !tracker.confirmed) null else tracker.box
         babyVisible = babyBox != null && now - tracker.lastSeenMs < 1500
         val bb = babyBox
         // Adults: confident people who are not the tracked baby (and bigger than it).
@@ -322,6 +365,19 @@ class VisionPipeline(
                 }
             }
         }
+
+        // One box per adult: strongest first, dropping boxes that mostly sit inside one already kept.
+        val adultBoxes = mutableListOf<RectF>()
+        for ((box, _) in persons.filter { it.second >= 0.4f }.sortedByDescending { it.second }) {
+            if (bb != null && BabyTracker.iou(box, bb) >= 0.3f) continue
+            if (adultBoxes.none { overlapOfSmaller(it, box) > 0.5f }) adultBoxes += box
+        }
+        val inDanger = babyCenter?.let { (bx, by) -> zones.firstOrNull { it.kind == "danger" && it.contains(bx, by) }?.name }
+        overlayFlow.value = overlayFlow.value.copy(
+            baby = bb?.let { RectF(it) }, adults = adultBoxes,
+            hazards = hazards.map { (label, box, _) -> label to norm(box) },
+            chest = if (bb != null && sleep.state == "asleep") chestRegion(bb) else null,
+            faceCovered = coveredSent, dangerZoneHit = inDanger)
 
         val seen = hazards.map { it.first }.toSet()
         for (label in listOf("knife", "scissors")) {
@@ -487,6 +543,10 @@ class VisionPipeline(
     }
 
     companion object {
+        /** The latest overlay (one vision pipeline per process). */
+        internal val overlayFlow = MutableStateFlow(Overlay())
+        val overlay: StateFlow<Overlay> = overlayFlow
+
         private const val TAG = "NoemaVision"
         const val MODEL = "efficientdet_lite0.tflite"
         private const val DETECT_EVERY_MS = 250L
@@ -501,4 +561,13 @@ class VisionPipeline(
             videosDir(context).listFiles { f -> f.isFile && f.extension.lowercase() in setOf("mp4", "mkv", "webm", "3gp") }
                 ?.map { it.name }?.sorted() ?: emptyList()
     }
+}
+
+/** Intersection area over the smaller box's area (1 = one box lies inside the other). */
+internal fun overlapOfSmaller(a: RectF, b: RectF): Float {
+    val w = minOf(a.right, b.right) - maxOf(a.left, b.left)
+    val h = minOf(a.bottom, b.bottom) - maxOf(a.top, b.top)
+    if (w <= 0f || h <= 0f) return 0f
+    val smaller = minOf(a.width() * a.height(), b.width() * b.height())
+    return if (smaller <= 0f) 0f else w * h / smaller
 }

@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
+from pathlib import Path
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
@@ -14,7 +15,7 @@ from .config import get_settings
 from .db import get_database
 from .hub import Hub
 from .notify import build_notifier
-from . import alerting, insights, routine
+from . import alerting, doctor, home, stage, growth, health, insights, medicines, reasoning, routine, scan, vaccines, voice
 from .routers import auth, babies, data, media, rtc, ws
 
 
@@ -43,8 +44,17 @@ def create_app() -> FastAPI:
         allow_methods=["*"],
         allow_headers=["*"],
     )
-    for r in (auth.router, babies.router, data.router, media.router, rtc.router, ws.router, insights.router, alerting.router, routine.router):
+    for r in (auth.router, babies.router, data.router, media.router, rtc.router, ws.router, insights.router, alerting.router, routine.router,
+              health.router, medicines.router, scan.router, vaccines.router, growth.router, reasoning.router, voice.router,
+              doctor.router, doctor.public, stage.router, home.router):
         app.include_router(r)
+
+    # The doctor dashboard (doctor-web/): plain HTML + JavaScript, served at /doctor.
+    web = Path(__file__).resolve().parents[3] / "doctor-web" / "app"
+    if web.is_dir():
+        from fastapi.staticfiles import StaticFiles
+
+        app.mount("/doctor", StaticFiles(directory=web, html=True), name="doctor")
 
     @app.get("/healthz", tags=["meta"])
     async def healthz():

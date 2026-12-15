@@ -1400,6 +1400,12 @@
           "minimum": 20,
           "title": "Escalation Seconds",
           "type": "integer"
+        },
+        "noisy_room": {
+          "default": false,
+          "description": "loud surroundings (a venue, a party): crying must be clearly louder than the room and more certain before it counts",
+          "title": "Noisy Room",
+          "type": "boolean"
         }
       },
       "title": "DeviceSettings",
@@ -2098,6 +2104,19 @@
           "title": "Medicine Name",
           "type": "string"
         },
+        "medicine_id": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Medicine Id"
+        },
         "dose_id": {
           "anyOf": [
             {
@@ -2109,6 +2128,7 @@
             }
           ],
           "default": null,
+          "description": "the scheduled dose this answers (dose schedule id)",
           "title": "Dose Id"
         },
         "amount": {
@@ -3029,6 +3049,8 @@
             "runny_nose",
             "cough",
             "fever",
+            "breathing",
+            "not_feeding",
             "other"
           ],
           "title": "Symptom",

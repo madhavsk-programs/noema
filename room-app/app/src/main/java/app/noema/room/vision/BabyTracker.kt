@@ -22,8 +22,13 @@ class BabyTracker(private val lostAfterMs: Long = 10_000) {
     var lastSeenMs = 0L
         private set
     private var hits = 0
+    private var firstSeenMs = 0L
 
-    val confirmed: Boolean get() = box != null && hits >= 3
+    /**
+     * A track counts as the baby only after it has been seen steadily for 20 s: a parent walking past the
+     * camera (with no doll or teddy in view, people are candidates too) must not become "the baby".
+     */
+    val confirmed: Boolean get() = box != null && hits >= 8 && lastSeenMs - firstSeenMs >= CONFIRM_MS
 
     fun isLost(nowMs: Long) = box == null || nowMs - lastSeenMs > lostAfterMs
 
@@ -38,6 +43,7 @@ class BabyTracker(private val lostAfterMs: Long = 10_000) {
                 ?: if (nowMs - lastSeenMs > 2_000) high.firstOrNull() else null // re-acquire
         }
         if (match != null) {
+            if (current == null) firstSeenMs = nowMs
             box = current?.let { smooth(it, match.box) } ?: RectF(match.box)
             lastSeenMs = nowMs
             hits++
@@ -54,6 +60,8 @@ class BabyTracker(private val lostAfterMs: Long = 10_000) {
     )
 
     companion object {
+        const val CONFIRM_MS = 20_000L
+
         fun iou(a: RectF, b: RectF): Float {
             val ix = max(0f, min(a.right, b.right) - max(a.left, b.left))
             val iy = max(0f, min(a.bottom, b.bottom) - max(a.top, b.top))

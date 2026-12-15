@@ -23,10 +23,17 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.BabyChangingStation
 import androidx.compose.material.icons.filled.Bathtub
 import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Emergency
+import androidx.compose.material.icons.filled.QuestionAnswer
+import androidx.compose.material.icons.filled.RecordVoiceOver
+import androidx.compose.material.icons.filled.Sick
+import androidx.compose.material.icons.filled.Thermostat
 import androidx.compose.material.icons.filled.LocalDrink
 import androidx.compose.material.icons.filled.Medication
 import androidx.compose.material.icons.filled.SportsHandball
@@ -89,23 +96,48 @@ import org.json.JSONObject
 
 // ------------------------------------------------------------------ caregiver home
 
-/** The nanny / grandparent home: next step, one-tap logging tiles, today's checklist, alerts, SOS. */
+/**
+ * The nanny / grandparent home. On a tablet (wide window): left = the baby now and the one thing to do next,
+ * right = big picture tiles; SOS runs along the bottom. On a phone the same pieces stack.
+ */
 @Composable
-fun CaregiverHome(ui: UiData) {
-    LaunchedEffect(Unit) { while (true) { AppState.refreshCare(); delay(60_000) } }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(stringResource(R.string.caregiver_hello, ui.me?.optString("name") ?: ""),
-            style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-        ui.openAlerts.forEach { AlertCard(it) }
-        if (ui.openAlerts.isEmpty()) Text(stringResource(R.string.all_calm, ui.babyName), style = MaterialTheme.typography.titleMedium,
-            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-        NextStepCard(ui)
-        SectionTitle(stringResource(R.string.log_care))
-        CareTiles()
-        RoutineChecklist(ui)
-        Spacer(Modifier.height(8.dp))
-        SosButton()
+fun CaregiverHome(ui: UiData, nav: app.noema.family.ui.Navigator) {
+    LaunchedEffect(Unit) { while (true) { AppState.refreshCare(); AppState.refreshHome(); delay(60_000) } }
+    val voice = { nav.go(app.noema.family.ui.Screen.VoiceNotes) }
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
+        if (maxWidth >= 720.dp) Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)) { NowPane(ui) }
+                Column(Modifier.weight(1.25f).fillMaxHeight().verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    CareTiles(columns = 3, onVoiceNote = voice)
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) { SosButton() }
+                SecondaryButton(stringResource(R.string.emergency_card), { nav.go(app.noema.family.ui.Screen.EmergencyCard) },
+                    Modifier.heightIn(min = 72.dp), icon = Icons.Filled.Emergency)
+            }
+        } else Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            NowPane(ui)
+            CareTiles(columns = 2, onVoiceNote = voice)
+            RoutineChecklist(ui)
+            SosButton()
+            SecondaryButton(stringResource(R.string.emergency_card), { nav.go(app.noema.family.ui.Screen.EmergencyCard) },
+                Modifier.fillMaxWidth(), icon = Icons.Filled.Emergency)
+        }
     }
+}
+
+/** The baby right now, what needs doing, and the medicine card. */
+@Composable
+private fun NowPane(ui: UiData) {
+    StateAndHeadline(ui.home)
+    AlertList(ui.openAlerts)
+    NextStepCard(ui)
+    DosesCard(ui)
 }
 
 /** The routine step that is due now (or next), with one big Done button. */
@@ -155,7 +187,7 @@ private fun logFor(step: JSONObject): JSONObject {
 /** Picture tiles. Each speaks its name (if read-aloud is on) and opens a short choice. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun CareTiles() {
+fun CareTiles(columns: Int = 2, onVoiceNote: (() -> Unit)? = null) {
     var sheet by remember { mutableStateOf<String?>(null) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -174,14 +206,17 @@ fun CareTiles() {
         Triple("medicine", R.string.tile_medicine, Icons.Filled.Medication),
         Triple("bath", R.string.tile_bath, Icons.Filled.Bathtub),
         Triple("play", R.string.tile_play, Icons.Filled.SportsHandball),
+        Triple("temperature", R.string.tile_temperature, Icons.Filled.Thermostat),
+        Triple("symptom", R.string.tile_symptom, Icons.Filled.Sick),
     )
     FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
-        maxItemsInEachRow = 2) {
-        tiles.forEach { (kind, label, icon) ->
+        maxItemsInEachRow = columns) {
+        (if (onVoiceNote != null) tiles + Triple("voice", R.string.voice_notes, Icons.Filled.Mic) else tiles).forEach { (kind, label, icon) ->
             val text = stringResource(label)
             Tile(text, icon, Modifier.weight(1f)) {
                 if (AppState.session.speakAlerts) Speaker.say(text)
-                if (kind == "bath") log(JSONObject().put("kind", "activity").put("activity", "bath"), text) else sheet = kind
+                if (kind == "voice") onVoiceNote?.invoke()
+                else if (kind == "bath") log(JSONObject().put("kind", "activity").put("activity", "bath"), text) else sheet = kind
             }
         }
     }
@@ -214,7 +249,9 @@ fun CareTiles() {
             BigChoice(stringResource(R.string.nap_started)) { log(JSONObject().put("kind", "sleep").put("phase", "start"), context.getString(R.string.nap_started)) }
             BigChoice(stringResource(R.string.nap_ended)) { log(JSONObject().put("kind", "sleep").put("phase", "end"), context.getString(R.string.nap_ended)) }
         }
-        "medicine" -> MedicineDialog({ sheet = null }) { p, label -> log(p, label) }
+        "medicine" -> MedicineTileDialog({ sheet = null }) { p, label -> log(p, label) }
+        "temperature" -> TemperatureDialog({ sheet = null }) { p, label -> log(p, label) }
+        "symptom" -> SymptomDialog({ sheet = null }) { p, label -> log(p, label) }
         "play" -> ChoiceDialog(stringResource(R.string.tile_play), { sheet = null }) {
             listOf("play" to R.string.play, "outdoor" to R.string.outdoor, "tummy_time" to R.string.tummy_time).forEach { (a, l) ->
                 val t = stringResource(l)
@@ -227,8 +264,7 @@ fun CareTiles() {
 @Composable
 private fun Tile(label: String, icon: ImageVector, modifier: Modifier, onClick: () -> Unit) {
     Column(
-        modifier.heightIn(min = 120.dp).clip(RoundedCornerShape(20.dp)).background(Paper)
-            .border(2.dp, Orange, RoundedCornerShape(20.dp))
+        modifier.heightIn(min = 132.dp).clip(MaterialTheme.shapes.extraLarge).background(MaterialTheme.colorScheme.primaryContainer)
             .clickable(onClickLabel = label, role = Role.Button, onClick = onClick).padding(12.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
     ) {
@@ -239,7 +275,7 @@ private fun Tile(label: String, icon: ImageVector, modifier: Modifier, onClick: 
 }
 
 @Composable
-private fun BigChoice(label: String, onClick: () -> Unit) {
+internal fun BigChoice(label: String, onClick: () -> Unit) {
     Button(onClick = onClick, modifier = Modifier.heightIn(min = 56.dp),
         colors = ButtonDefaults.buttonColors(containerColor = Orange, contentColor = Ink)) {
         Text(label, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
@@ -247,7 +283,7 @@ private fun BigChoice(label: String, onClick: () -> Unit) {
 }
 
 @Composable
-private fun ChoiceDialog(title: String, onDismiss: () -> Unit, content: @Composable () -> Unit) {
+internal fun ChoiceDialog(title: String, onDismiss: () -> Unit, content: @Composable () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title, fontWeight = FontWeight.Bold) },
@@ -302,28 +338,6 @@ private fun DiaperDialog(onDismiss: () -> Unit, onLog: (JSONObject, String) -> U
     }
 }
 
-/** Medicines from today's routine (tap = given), or another by name. Prescription scanning comes in Phase 6. */
-@Composable
-private fun MedicineDialog(onDismiss: () -> Unit, onLog: (JSONObject, String) -> Unit) {
-    val ui by AppState.ui.collectAsStateWithLifecycle()
-    val meds = ui.routineToday.filter { it.optString("kind") == "medicine" }
-    var other by remember { mutableStateOf("") }
-    ChoiceDialog(stringResource(R.string.tile_medicine), onDismiss) {
-        meds.forEach { m ->
-            val name = m.optString("title")
-            BigChoice("$name · ${localTime(m.optString("due"))}") {
-                onLog(JSONObject().put("kind", "medicine").put("medicine_name", name).put("status", "given")
-                    .put("note", "routine:${m.optString("id")}"), name)
-            }
-        }
-        OutlinedTextField(other, { other = it }, label = { Text(stringResource(R.string.medicine_name)) }, singleLine = true,
-            modifier = Modifier.fillMaxWidth())
-        if (other.isNotBlank()) BigButton(stringResource(R.string.given), {
-            onLog(JSONObject().put("kind", "medicine").put("medicine_name", other).put("status", "given"), other)
-        }, Modifier.fillMaxWidth())
-    }
-}
-
 @Composable
 fun RoutineChecklist(ui: UiData) {
     if (ui.routineToday.isEmpty()) return
@@ -331,7 +345,7 @@ fun RoutineChecklist(ui: UiData) {
     ui.routineToday.forEach { r ->
         val status = r.optString("status")
         val (color, label) = when (status) {
-            "done" -> Ok to stringResource(R.string.st_done, r.optString("done_by").takeIf { it.isNotBlank() && it != "null" } ?: "")
+            "done" -> Ok to stringResource(R.string.st_done, r.optString("done_by").takeIf { it.isNotBlank() && it != "null" }?.substringBefore(" (") ?: "")
             "due" -> OrangeText to stringResource(R.string.st_due)
             "missed" -> Danger to stringResource(R.string.st_missed)
             else -> Muted to stringResource(R.string.st_upcoming)
@@ -396,6 +410,11 @@ fun CareTodayCard(ui: UiData, onRoutine: () -> Unit, onInsights: () -> Unit) {
             Text(stringResource(R.string.care_line_diapers, s.optInt("wet_diapers"), s.optInt("dirty_diapers")))
             Text(stringResource(R.string.care_line_sleep, s.optInt("sleep_minutes") / 60, s.optInt("sleep_minutes") % 60))
             if (s.optInt("routine_total") > 0) Text(stringResource(R.string.care_line_routine, s.optInt("routine_done"), s.optInt("routine_total")))
+            if (s.optInt("doses_total") > 0) Text(stringResource(R.string.care_line_doses, s.optInt("doses_given"), s.optInt("doses_total")))
+            s.optJSONObject("next_dose")?.let { d ->
+                Text(stringResource(R.string.care_line_next_dose, d.optString("name"), d.optString("amount"), d.optString("time")),
+                    color = if (d.optString("status") == "missed") Danger else Ink, fontWeight = FontWeight.SemiBold)
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 SecondaryButton(stringResource(R.string.log_care), { logging = !logging }, Modifier.weight(1f))
                 SecondaryButton(stringResource(R.string.routine), onRoutine, Modifier.weight(1f))

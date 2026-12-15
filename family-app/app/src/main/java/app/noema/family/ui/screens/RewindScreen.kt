@@ -86,6 +86,8 @@ import kotlin.math.roundToInt
 fun RewindScreen(deviceId: String, title: String, onBack: () -> Unit) {
     val ui by AppState.ui.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
+    // The recording length comes from the room phone's latest heartbeat: fetch it fresh when Rewind opens.
+    LaunchedEffect(deviceId) { AppState.refresh() }
     val device = ui.devices.firstOrNull { it.optString("id") == deviceId }
     val hb = device?.optJSONObject("last_heartbeat")
     val now = remember { Instant.now() }
@@ -198,7 +200,7 @@ fun RewindScreen(deviceId: String, title: String, onBack: () -> Unit) {
                     val at = Instant.parse(e.optString("ts"))
                     val p = e.optJSONObject("payload")
                     val label = p?.optString("title")?.takeIf { it.isNotBlank() }
-                        ?: (e.optString("kind") + " " + (p?.optString("what") ?: p?.optString("phase") ?: "")).replace('_', ' ').trim()
+                        ?: eventLabel(e.optString("kind"), p?.optString("what") ?: p?.optString("phase"))
                     Row(
                         Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable {
                             minutesAgo = ((now.epochSecond - at.epochSecond) / 60f).coerceIn(0f, availableMin)
@@ -241,4 +243,19 @@ fun ClipPlayer(clip: JSONObject, seekMs: Long) {
     DisposableEffect(player) { onDispose { player.release() } }
     AndroidView({ PlayerView(it).apply { this.player = player; setShowSubtitleButton(false) } },
         Modifier.fillMaxSize().semantics { contentDescription = context.getString(R.string.recorded_video) })
+}
+
+/** A plain name for a room-phone event (no internal codes). */
+private fun eventLabel(kind: String, what: String?): String {
+    val w = what?.takeIf { it.isNotBlank() && it != "null" }
+    return when (kind) {
+        "presence" -> when (w) { "out_of_view" -> "Out of view"; "back_in_view" -> "Back in view"; "baby_alone" -> "Alone in the room"
+            "out_of_cot" -> "Out of the cot"; "adult_entered" -> "Someone came in"; "adult_left" -> "Room empty"
+            else -> (w ?: "Movement").replace('_', ' ').replaceFirstChar { it.uppercase() } }
+        "cry" -> "Crying"
+        "hazard_object" -> "Dangerous object"
+        "zone" -> "Danger zone"
+        "dangerous_sound" -> "Loud sound"
+        else -> listOfNotNull(kind, w).joinToString(" ").replace('_', ' ').replaceFirstChar { it.uppercase() }
+    }
 }

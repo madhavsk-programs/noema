@@ -16,9 +16,16 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.foundation.layout.Box
+import androidx.compose.material.icons.filled.AutoStories
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Air
 import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.CropFree
+import androidx.compose.material.icons.filled.MedicalServices
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.QuestionAnswer
+import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.HourglassEmpty
@@ -44,6 +51,11 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Button
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material.icons.filled.NotificationsOff
+import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -94,22 +106,34 @@ import app.noema.family.ui.components.localTime
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun HomeScreen(nav: Navigator) {
     val ui by AppState.ui.collectAsStateWithLifecycle()
     var tab by rememberSaveable { mutableIntStateOf(0) }
-    val snackbar = remember { SnackbarHostState() }
+    val caregiver = ui.role == "caregiver"
+    val homeList = androidx.compose.foundation.lazy.rememberLazyListState()
+    val tabs = buildList {
+        add(Triple(0, R.string.tab_home, Icons.Filled.Home))
+        if (!caregiver && ui.can("view_care_logs")) add(Triple(1, R.string.health, Icons.Filled.MedicalServices))
+        if (!caregiver && ui.can("view_timeline")) add(Triple(2, R.string.tab_story, Icons.Filled.AutoStories))
+    }
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(ui.babyName, fontWeight = FontWeight.ExtraBold) },
+                title = { Text(ui.babyName, style = MaterialTheme.typography.headlineMedium) },
                 actions = {
                     val connected = stringResource(if (ui.liveConnected) R.string.connected else R.string.reconnecting)
                     Row(Modifier.semantics(mergeDescendants = true) { contentDescription = connected },
                         verticalAlignment = Alignment.CenterVertically) {
                         Dot(if (ui.liveConnected) Ok else Orange)
+                    }
+                    // Stop every alarm on this phone until the person starts them again.
+                    IconButton(onClick = { AppState.setAlertsPaused(!ui.alertsPaused) }, modifier = Modifier.size(56.dp)) {
+                        Icon(if (ui.alertsPaused) Icons.Filled.NotificationsOff else Icons.Filled.NotificationsActive,
+                            contentDescription = stringResource(if (ui.alertsPaused) R.string.start_alerts else R.string.stop_alerts),
+                            tint = if (ui.alertsPaused) MaterialTheme.colorScheme.error else LocalContentColor.current)
                     }
                     IconButton(onClick = { nav.go(Screen.Settings) }, modifier = Modifier.size(56.dp)) {
                         Icon(Icons.Filled.Settings, contentDescription = stringResource(R.string.settings))
@@ -119,18 +143,13 @@ fun HomeScreen(nav: Navigator) {
             )
         },
         bottomBar = {
-            NavigationBar(containerColor = Paper) {
-                NavigationBarItem(tab == 0, { tab = 0 }, { Icon(Icons.Filled.Home, null) }, label = { Text(stringResource(R.string.tab_now)) })
-                if (ui.can("view_timeline")) NavigationBarItem(tab == 1, { tab = 1 }, { Icon(Icons.Filled.Timeline, null) },
-                    label = { Text(stringResource(R.string.tab_timeline)) })
-                NavigationBarItem(tab == 2, { tab = 2 }, {
-                    BadgedBox(badge = { if (ui.openAlerts.isNotEmpty()) Badge { Text("${ui.openAlerts.size}") } }) {
-                        Icon(Icons.Filled.Notifications, null)
-                    }
-                }, label = { Text(stringResource(R.string.tab_alerts)) })
+            if (tabs.size > 1) androidx.compose.material3.ShortNavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
+                tabs.forEach { (i, label, icon) ->
+                    androidx.compose.material3.ShortNavigationBarItem(selected = tab == i, onClick = { tab = i },
+                        icon = { Icon(icon, null) }, label = { Text(stringResource(label)) })
+                }
             }
         },
-        snackbarHost = { SnackbarHost(snackbar) },
         containerColor = Cream,
     ) { pad ->
         val scope = rememberCoroutineScope()
@@ -140,12 +159,55 @@ fun HomeScreen(nav: Navigator) {
             onRefresh = { scope.launch { refreshing = true; AppState.refresh(); refreshing = false } },
             modifier = Modifier.padding(pad).fillMaxSize(),
         ) {
-            when (tab) {
-                0 -> if (ui.role == "caregiver") CaregiverHome(ui) else NowTab(ui, nav, snackbar)
-                1 -> TimelineTab(ui)
-                else -> AlertsTab(ui, nav)
+            Column(Modifier.fillMaxSize()) {
+                androidx.compose.animation.AnimatedVisibility(ui.alertsPaused) { AlertsStoppedBar() }
+                androidx.compose.animation.AnimatedContent(if (tabs.any { it.first == tab }) tab else 0, label = "tab",
+                    modifier = Modifier.weight(1f)) { t ->
+                    when (t) {
+                        0 -> if (caregiver) CaregiverHome(ui, nav) else ParentHome(ui, nav, homeList)
+                        1 -> HealthScreen(nav, onBack = null)
+                        else -> StoryTab(ui, nav)
+                    }
+                }
             }
         }
+    }
+}
+
+/** Shown while alerts are stopped, so nobody forgets to start them again. */
+@Composable
+private fun AlertsStoppedBar() {
+    Surface(color = MaterialTheme.colorScheme.errorContainer, shape = MaterialTheme.shapes.extraLarge,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
+        Row(Modifier.padding(start = 18.dp, end = 8.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Icon(Icons.Filled.NotificationsOff, null, tint = MaterialTheme.colorScheme.onErrorContainer)
+            Text(stringResource(R.string.alerts_stopped), style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onErrorContainer, modifier = Modifier.weight(1f))
+            Button(onClick = { AppState.setAlertsPaused(false) }, modifier = Modifier.heightIn(min = 48.dp)) {
+                Text(stringResource(R.string.start))
+            }
+        }
+    }
+}
+
+/** Story: NOEMA's account of the day, the moments worth keeping, and everything that happened, in one scrolling list. */
+@Composable
+private fun StoryTab(ui: UiData, nav: Navigator) {
+    androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxSize()) {
+        if (ui.can("view_care_logs")) item { Box(Modifier.padding(horizontal = 16.dp)) { StoryCard() } }
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
+                (ui.devices.firstOrNull { it.optBoolean("online") } ?: ui.devices.firstOrNull())?.let { d ->
+                    SecondaryButton(stringResource(R.string.rewind), {
+                        nav.go(Screen.Rewind(d.optString("id"), d.optString("room").ifBlank { ui.babyName }))
+                    }, Modifier.weight(1f), icon = Icons.Filled.History)
+                }
+                SecondaryButton(stringResource(R.string.memories), { nav.go(Screen.Memories) }, Modifier.weight(1f),
+                    icon = Icons.Filled.PhotoLibrary)
+            }
+        }
+        timelineItems(ui)
     }
 }
 
@@ -161,6 +223,17 @@ private fun NowTab(ui: UiData, nav: Navigator, snackbar: SnackbarHostState) {
         if (ui.can("view_care_logs")) item {
             CareTodayCard(ui, onRoutine = { nav.go(Screen.Routine) }, onInsights = { nav.go(Screen.CareInsights) })
         }
+        if (ui.can("view_care_logs")) item {
+            SecondaryButton(stringResource(R.string.health), { nav.go(Screen.Health) },
+                Modifier.fillMaxWidth().padding(top = 8.dp), icon = Icons.Filled.MedicalServices)
+        }
+        if (ui.can("view_care_logs")) item { app.noema.family.ui.screens.StoryCard() }
+        if (ui.can("view_care_logs")) item {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
+                SecondaryButton(stringResource(R.string.ask_noema), { nav.go(Screen.Ask) }, Modifier.weight(1f), icon = Icons.Filled.QuestionAnswer)
+                SecondaryButton(stringResource(R.string.voice_notes), { nav.go(Screen.VoiceNotes) }, Modifier.weight(1f), icon = Icons.Filled.RecordVoiceOver)
+            }
+        }
         ui.insights?.let { ins ->
             item { app.noema.family.ui.components.NextNapCard(ins) }
             item { app.noema.family.ui.components.TodayVsUsualCard(ins) }
@@ -172,7 +245,7 @@ private fun NowTab(ui: UiData, nav: Navigator, snackbar: SnackbarHostState) {
         }
         if (ui.can("send_commands")) {
             item { SectionTitle(stringResource(R.string.soothe)) }
-            item { SootheControls(snackbar) }
+            item { SootheControls(snackbar, nav) }
         }
         if (ui.can("view_timeline")) item {
             SecondaryButton(stringResource(R.string.memories), { nav.go(Screen.Memories) },
@@ -257,7 +330,7 @@ private fun DeviceCard(d: JSONObject, nav: Navigator) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun SootheControls(snackbar: SnackbarHostState) {
+private fun SootheControls(snackbar: SnackbarHostState, nav: Navigator) {
     val scope = rememberCoroutineScope()
     var light by rememberSaveable { mutableStateOf(false) }
     val sent = stringResource(R.string.sent)
@@ -270,7 +343,11 @@ private fun SootheControls(snackbar: SnackbarHostState) {
         SootheButton(stringResource(R.string.lullaby), Icons.Filled.MusicNote) { send(JSONObject().put("action", "play_sound").put("sound", "lullaby")) }
         SootheButton(stringResource(R.string.white_noise), Icons.Filled.Waves) { send(JSONObject().put("action", "play_sound").put("sound", "white_noise")) }
         SootheButton(stringResource(R.string.shush), Icons.Filled.Air) { send(JSONObject().put("action", "play_sound").put("sound", "shush")) }
+        SootheButton(stringResource(R.string.parent_voice), Icons.Filled.RecordVoiceOver) {
+            send(JSONObject().put("action", "play_sound").put("sound", "parent_voice").put("duration_s", 300))
+        }
         SootheButton(stringResource(R.string.stop_sound), Icons.Filled.StopCircle) { send(JSONObject().put("action", "stop_sound")) }
+        SootheButton(stringResource(R.string.your_voice), Icons.Filled.Mic) { nav.go(Screen.ParentVoice) }
         FilterChip(
             selected = light,
             onClick = {

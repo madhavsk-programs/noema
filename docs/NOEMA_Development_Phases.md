@@ -163,6 +163,15 @@ Feature numbers refer to [NOEMA_Feature_Map.md](NOEMA_Feature_Map.md).
 
 **Done when:** a real prescription photo becomes reminders on the nanny phone, a dose is confirmed with a photo, and a skipped dose alerts the parent.
 
+**Built (Phase 6):**
+- `medicines.py`: medicine cards with dose times or "only when needed"; parents approve before anything reaches the caregiver. Today's doses (upcoming / due / given / missed / refused / skipped); a reminder push to the caregiver at the dose time; a missed-dose alert to the family after 30 min that closes itself once the dose is logged. Dose proof: "Given" with an optional photo, and whether the room camera saw an adult with the baby at that minute. Safety alerts: given too soon, too many in 24 h, the same dose logged twice, refused or skipped.
+- `dosecheck.py`: dose check for paracetamol, ibuprofen, amoxicillin (incl. co-amoxiclav), cetirizine, vitamin D3 and zinc, from common paediatric ranges (mg/kg per dose and per day, minimum age and weight, daily caps by age), plus allergy clashes and duplicate ingredients for any medicine. It never says "wrong", only "check with your doctor".
+- `scan.py`: prescription photo → Gemini (JSON schema) → medicine cards; "TDS", "1-0-1", "every 6 hours", "SOS" become dose times; unreadable or assumed fields are flagged on the card. Needs `NOEMA_GEMINI_API_KEY`; without it the app says so and medicines are typed in.
+- `health.py`: family photos; health profile and emergency card; fever rules by age (any fever under 3 months; 39 °C at 3-6 months; 40 °C; 3 days of fever; low temperature in young babies; note when it's within 2 days of vaccines); symptom rules (breathing trouble = emergency, rash with fever, repeated vomiting, many loose motions, not feeding).
+- `vaccines.py`: India's IAP 2023 schedule from birth to 6 years, due dates from the date of birth, mark as given with a certificate photo, a reminder the evening before, one "overdue" note per visit (once the family has started the record).
+- `growth.py`: WHO growth standards (weight, length, head, 0-24 months, LMS tables in `reference/who_growth.json`), centiles for each measurement, curves for the chart, a note when weight is below the 3rd centile or falls across two centile lines; milestone checklist (CDC/AAP 2022, shortened) with "mention it to your doctor" when one is late.
+- Family app: today's medicines with a big Given button, a drawn measuring picture (syringe / dropper / spoon / cup / tablet) and read-aloud; prescription scan (camera app or gallery) and card review; medicine editor; temperature with − / + steps and symptoms with photo; vaccines, WHO growth chart, milestones; emergency card with call buttons and an optional lock-screen copy.
+
 ---
 
 ## Phase 7: NOEMA-Reasoner and voice
@@ -181,6 +190,13 @@ Feature numbers refer to [NOEMA_Feature_Map.md](NOEMA_Feature_Map.md).
 
 **Done when:** every alert, story and answer in the demo comes from NOEMA-Reasoner, and the nanny hears reminders and notes in Hindi.
 
+**Built (Phase 7):**
+- `reasoner/` package: the prompt format, templates for alerts / stories / answers in English, Hindi (with the baby's gender) and Tamil, a guard against invented numbers, false certainty and the wrong language, a 1,200-row training set (chat JSONL, 90/10 split) and an evaluation script. Training the LoRA itself happens on Adaption; see `reasoner/README.md`.
+- Backend `reasoning.py`: alerts, escalations, dose and routine reminders pushed in each person's language (cached per alert and language; emergencies never wait for a model); `/alerts/{id}/text`; the daily story from the day's records (sleep, naps, crying vs the last week, feeds, diapers, medicines, temperature, alerts, milestones); Ask NOEMA with intent matching in English, Hindi, Hinglish and Tamil, answered from the database only (open questions may go to Gemini); `PATCH /me` for the reader's language.
+- Backend `voice.py`: ElevenLabs speech; the parent's own recording (played by the room phone as is) and a cloned voice for new soothing words in any language; voice notes transcribed and translated by Gemini and spoken by ElevenLabs in the listener's language. Each service is optional.
+- Room phone: `parent_voice` plays the parent's recording or cloned clip on repeat (falls back to the lullaby).
+- Family app: the day's story with read-aloud; Ask NOEMA (typed or spoken); voice notes; "your voice for soothing"; an in-app language picker (English / हिन्दी / தமிழ்) and Tamil for every screen; alerts shown in the reader's language; natural voice when available.
+
 ---
 
 ## Phase 8: Doctor dashboard
@@ -193,6 +209,16 @@ Feature numbers refer to [NOEMA_Feature_Map.md](NOEMA_Feature_Map.md).
 - Growth, vaccines and alerts on the baby's page.
 
 **Done when:** the doctor edits a dose on the laptop and the nanny phone updates within seconds; the parent sends the weekly report on WhatsApp.
+
+**Built (Phase 8):**
+- `doctor.py`: `/doctor/patients` sorted by an attention score with the reasons (open urgent alerts, recent health alerts, fever, prescriptions to approve, missed doses, overdue vaccines, growth flags, late milestones; vaccines and milestones only once the family uses them); `/doctor-summary`, 30-day `/trends`, 7-day `/adherence`.
+- Medicines: a change by the doctor (add, edit, approve, stop) is sent at once to open family apps (WebSocket notice) and as a push to caregivers in their language; edits apply from today, so dose history stays true; cards show who approved them.
+- `report.py`: the pre-visit PDF (summary, sleep and crying charts, day-by-day table, medicines and doses given, important alerts, WHO centiles, vaccines, late milestones); `/report/share` makes a 7-day link that opens without a login.
+- `doctor-web/app`: the dashboard (served at `/doctor`), live on the baby's page.
+- Family app: share the report as a PDF or a link (WhatsApp), nearest children's hospital on the emergency card, doses refresh the moment a medicine changes.
+- Demo seed: the family doctor is Dr. Ananya Mehta, with two more patients (Diya, 10 weeks, fever last night; Kabir, 14 months, stable) and a scanned Calpol prescription waiting for her approval.
+
+Note: the share link uses the server's address, so a doctor outside the venue Wi-Fi needs the backend reachable from the internet; sharing the PDF file itself always works.
 
 ---
 
@@ -208,6 +234,17 @@ Feature numbers refer to [NOEMA_Feature_Map.md](NOEMA_Feature_Map.md).
 - Backup screen recording of a perfect run.
 
 **Done when:** three full run-throughs in a row with no failure.
+
+**Built (Phase 9):**
+- Demo mode (`NOEMA_DEMO_MODE=true`, `timing.py`): real waits divided by 15 (never below 10 s): repeat-alert cooldowns, missed dose (2 min), missed routine step, "not settling" follow-up. `seed --stage`: baby alone after 30 s, escalation every 30 s, auto-soothe in the parent's voice.
+- `stage.py`: `/v1/demo/status` (room phones, services, who has a push token, addresses for the phones), 14 scenes that send what the nursery phone would send (the fallback when a phone or camera fails), and `/v1/demo/reset`. With no Gemini, the scan uses a clearly labelled saved reading of the sample prescription.
+- Stage panel (`/doctor/stage.html`): phone and service status, scene buttons, a live log, Reset.
+- `noema_demo.stage`: `up` (reseed + start in demo mode, print the phone address), `preflight` (a READY / FAIL checklist with fixes), `rehearse` (the whole story, 12 steps, N times in a row), `prescription` (a print-ready sample).
+- Noisy room (`noisy_room` setting): crying must be more certain and 6 dB louder than the room's running level; the switch is in the family app's settings.
+- `docs/DEMO_SCRIPT.md` (a 6½-minute story through the four screens, with lines and a fallback per step) and `docs/DEMO_SETUP.md` (network, firewall, phones, checklists, what to do when something fails).
+- Rehearsal result on the laptop: 5 of 5 runs in a row passed (after fixing two repeat-run failures it found).
+
+Still to do on site: the run-throughs with the real phones, props and venue noise, and the backup screen recording.
 
 ---
 

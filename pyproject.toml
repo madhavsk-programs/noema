@@ -1,7 +1,7 @@
 [project]
 name = "noema"
 version = "0.1.0"
-description = "NOEMA monorepo root (Python workspace: contract, backend, demo)"
+description = "NOEMA monorepo root (Python workspace: contract, backend, demo, reasoner)"
 requires-python = ">=3.12"
 dependencies = []
 
@@ -21,8 +21,8 @@ no-binary-package = ["sqlalchemy"]
 sqlalchemy = { DISABLE_SQLALCHEMY_CEXT = "1" }
 
 [tool.uv.workspace]
-members = ["contract", "backend", "demo"]
+members = ["contract", "backend", "demo", "reasoner"]
 
 [tool.pytest.ini_options]
-testpaths = ["contract/tests", "backend/tests", "demo/tests"]
+testpaths = ["contract/tests", "backend/tests", "demo/tests", "reasoner/tests"]
 addopts = "-q"

@@ -41,6 +41,7 @@ from .baseline import tz
 from .db import get_database
 from .deps import Access, baby_access, get_session
 from .notify import Notifier, PushMessage
+from .timing import scaled
 
 log = logging.getLogger(__name__)
 router = APIRouter(prefix="/v1", tags=["alerts"])
@@ -57,6 +58,7 @@ class AlertPrefs(BaseModel):
     quiet_start: str | None = Field(default=None, pattern=r"^\d{2}:\d{2}$", description="e.g. 22:00")
     quiet_end: str | None = Field(default=None, pattern=r"^\d{2}:\d{2}$", description="e.g. 06:30")
     muted: list[str] = Field(default_factory=list, description="categories: crying, safety, health, room, device, pattern, soothe")
+    paused: bool = Field(default=False, description="this person stopped all pushes (alarms, prompts) until they resume")
 
 
 def _in_quiet(prefs: AlertPrefs, now: datetime) -> bool:
@@ -68,6 +70,8 @@ def _in_quiet(prefs: AlertPrefs, now: datetime) -> bool:
 
 
 def wants(prefs: AlertPrefs, alert: Alert, now: datetime) -> bool:
+    if prefs.paused:
+        return False
     sev = alert.severity.value
     if sev == "emergency":
         return True
@@ -84,6 +88,20 @@ def wants(prefs: AlertPrefs, alert: Alert, now: datetime) -> bool:
 async def get_prefs(access: Access = Depends(baby_access), session: AsyncSession = Depends(get_session)):
     mem = await _membership(session, access.user.id, access.baby_id)
     return AlertPrefs.model_validate(mem.prefs or {})
+
+
+class PauseIn(BaseModel):
+    paused: bool
+
+
+@router.put("/babies/{baby_id}/me/alerts/paused", response_model=AlertPrefs)
+async def put_paused(body: PauseIn, access: Access = Depends(baby_access), session: AsyncSession = Depends(get_session)):
+    """Stop (or restart) every push to this person, leaving their other alert settings as they are."""
+    mem = await _membership(session, access.user.id, access.baby_id)
+    prefs = AlertPrefs.model_validate(mem.prefs or {}).model_copy(update={"paused": body.paused})
+    mem.prefs = prefs.model_dump()
+    await session.commit()
+    return prefs
 
 
 @router.put("/babies/{baby_id}/me/alerts", response_model=AlertPrefs)
@@ -112,21 +130,51 @@ async def tokens_for(session: AsyncSession, baby_id: uuid.UUID, user_ids: list[u
         q = q.where(m.PushToken.user_id.in_(user_ids))
     out = []
     for token, prefs in (await session.execute(q)).all():
-        if alert is None or wants(AlertPrefs.model_validate(prefs or {}), alert, now or datetime.now(timezone.utc)):
+        p = AlertPrefs.model_validate(prefs or {})
+        if p.paused:
+            continue
+        if alert is None or wants(p, alert, now or datetime.now(timezone.utc)):
             out.append(token)
     return out
 
 
 async def push_alert(session: AsyncSession, env: AlertEnvelope, notifier: Notifier) -> None:
-    a = env.payload
-    if a.severity == Severity.info:
-        return
-    tokens = await tokens_for(session, env.baby_id, alert=a, now=env.ts)
-    await notifier.send(PushMessage(
-        tokens=tokens, title=a.title, body=a.message,
-        data={"alert_id": str(a.alert_id), "baby_id": str(env.baby_id), "severity": a.severity.value, "kind": "alert"},
-        urgent=a.severity in (Severity.urgent, Severity.emergency),
-    ))
+    """Pushes in each reader's language (see reasoning.push_alert)."""
+    from .reasoning import push_alert as localized
+
+    await localized(session, env, notifier)
+
+
+ESCALATION_WORDS = {
+    "en": ("Escalated: {title}", "{first} hasn't responded yet. {message}", "{name} needs someone now", "No one has answered: {title}",
+           "Find the nearest children's hospital", "Still no answer to: {title}. If this is an emergency, call 112."),
+    "hi": ("आगे भेजा गया: {title}", "{first} ने अभी तक जवाब नहीं दिया। {message}", "{name} को अभी किसी की ज़रूरत है",
+           "किसी ने जवाब नहीं दिया: {title}", "नज़दीकी बच्चों का अस्पताल खोजें",
+           "अब भी कोई जवाब नहीं: {title}। आपातकाल हो तो 112 पर कॉल करें।"),
+    "ta": ("அடுத்தவருக்கு அனுப்பப்பட்டது: {title}", "{first} இன்னும் பதிலளிக்கவில்லை. {message}", "{name}-க்கு இப்போது யாராவது தேவை",
+           "யாரும் பதிலளிக்கவில்லை: {title}", "அருகிலுள்ள குழந்தைகள் மருத்துவமனையைத் தேடுங்கள்",
+           "இன்னும் பதில் இல்லை: {title}. அவசரம் என்றால் 112 அழையுங்கள்."),
+}
+
+
+async def _escalation_push(session: AsyncSession, notifier: Notifier, a: m.Alert, baby, kind: str,
+                           user_ids: list[uuid.UUID] | None, first: str) -> None:
+    from .reasoning import alert_facts, alert_text, tokens_by_lang
+
+    facts = alert_facts(a, baby)
+    for lang, tokens in (await tokens_by_lang(session, a.baby_id, user_ids)).items():
+        t = await alert_text(session, a.id, facts, lang, wait=None)
+        w = ESCALATION_WORDS[lang]
+        fill = {"title": t.title, "message": t.message, "first": first, "name": baby.name if baby else "Baby"}
+        if kind == "person":
+            await notifier.send(PushMessage(tokens, w[0].format(**fill), w[1].format(**fill),
+                                            {"alert_id": str(a.id), "kind": "alert", "severity": a.severity}, True))
+        elif kind == "ring":
+            await notifier.send(PushMessage(tokens, w[2].format(**fill), w[3].format(**fill),
+                                            {"alert_id": str(a.id), "kind": "ring", "severity": a.severity}, True, data_only=True))
+        else:  # the app opens maps on tap
+            await notifier.send(PushMessage(tokens, w[4].format(**fill), w[5].format(**fill),
+                                            {"alert_id": str(a.id), "kind": "hospital", "severity": a.severity}, True, data_only=True))
 
 
 # ------------------------------------------------------------------ escalation + follow-up
@@ -172,31 +220,17 @@ async def tick(hub, notifier: Notifier, now: datetime | None = None) -> int:
                     baby_id=a.baby_id, source=Source.engine, ts=now,
                     payload=AlertUpdate(alert_id=a.id, action="escalated", note=note)), fan)
                 await session.refresh(a)
-                if kind == "person":
-                    tokens = await tokens_for(session, a.baby_id, [uid])
-                    await notifier.send(PushMessage(tokens, f"Escalated: {a.title}",
-                                                    f"{first} hasn't responded yet. {a.message}",
-                                                    {"alert_id": str(a.id), "kind": "alert", "severity": a.severity}, True))
-                elif kind == "ring":
-                    tokens = await tokens_for(session, a.baby_id)
-                    await notifier.send(PushMessage(tokens, f"{baby.name if baby else 'Baby'} needs someone now",
-                                                    f"No one has answered: {a.title}",
-                                                    {"alert_id": str(a.id), "kind": "ring", "severity": a.severity},
-                                                    True, data_only=True))
-                else:
-                    tokens = await tokens_for(session, a.baby_id)
-                    await notifier.send(PushMessage(tokens, "Find the nearest children's hospital",
-                                                    f"Still no answer to: {a.title}. If this is an emergency, call 112.",
-                                                    {"alert_id": str(a.id), "kind": "hospital", "severity": a.severity},
-                                                    True, data_only=True))  # the app opens maps on tap
+                await _escalation_push(session, notifier, a, baby, kind, [uid] if kind == "person" else None, first)
                 steps += 1
         steps += await _follow_up(session, fan, now)
         global _last_routine
         if _last_routine is None or now - _last_routine >= timedelta(seconds=30) or now < _last_routine:
             _last_routine = now
-            from . import routine
+            from . import medicines, routine, vaccines
 
             steps += await routine.tick(session, fan, now)
+            steps += await medicines.tick(session, fan, now)
+            steps += await vaccines.tick(session, fan, now)
     return steps
 
 
@@ -210,7 +244,7 @@ async def _follow_up(session: AsyncSession, fan, now: datetime) -> int:
     acked = (await session.execute(
         select(m.Alert, m.AlertAction).join(m.AlertAction, m.AlertAction.alert_id == m.Alert.id).where(
             m.Alert.status == "acknowledged", m.Alert.followup_at.is_(None), m.AlertAction.action == "with_baby",
-            m.AlertAction.ts <= now - timedelta(minutes=5), m.AlertAction.ts >= now - timedelta(minutes=30),
+            m.AlertAction.ts <= now - scaled(timedelta(minutes=5)), m.AlertAction.ts >= now - timedelta(minutes=30),
         )
     )).all()
     made = 0

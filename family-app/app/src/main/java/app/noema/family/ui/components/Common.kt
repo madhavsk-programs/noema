@@ -153,8 +153,11 @@ fun AlertCard(alert: JSONObject, compact: Boolean = false, onWatchClip: ((String
             }
             Text(alert.optString("message"), style = MaterialTheme.typography.bodyLarge)
             if (!compact && reasons != null) {
+                val message = alert.optString("message")
                 for (i in 0 until reasons.length()) {
                     val r = reasons.getJSONObject(i)
+                    // Skip a reason that only repeats the message above.
+                    if (r.optString("observed").isNotBlank() && message.contains(r.optString("observed").trim().trimEnd('.'))) continue
                     val usual = r.optString("usual").takeIf { it.isNotBlank() && it != "null" }
                     Text("• ${r.optString("signal")}: ${r.optString("observed")}" +
                         (usual?.let { "  (" + stringResource(R.string.usual, it) + ")" } ?: ""),
@@ -173,8 +176,8 @@ fun AlertCard(alert: JSONObject, compact: Boolean = false, onWatchClip: ((String
             }
             if (!compact && ui.can("ack_alerts") && alert.optString("severity") != "info") {
                 var given by remember(alert.optString("alert_id")) { mutableStateOf<Boolean?>(null) }
+                Text(stringResource(R.string.was_this_useful), color = Muted)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(stringResource(R.string.was_this_useful), color = Muted, modifier = Modifier.weight(1f))
                     androidx.compose.material3.FilterChip(given == true, {
                         given = true; AppState.feedback(alert.optString("alert_id"), true)
                     }, { Text("👍 " + stringResource(R.string.useful)) }, Modifier.heightIn(min = 48.dp))

@@ -7,7 +7,7 @@ import java.util.Locale
 /**
  * Accessibility: reads alerts aloud (for caregivers who don't read, or when hands are busy).
  * Uses the phone's own text-to-speech, in the app's language (English or Hindi).
- * Phase 7 adds natural voices (ElevenLabs).
+ * Natural voices (ElevenLabs, from the backend) are in NaturalVoice.
  */
 object Speaker {
     private var tts: TextToSpeech? = null
@@ -24,6 +24,13 @@ object Speaker {
             }
         }
     }
+
+    fun setLanguage(tag: String) {
+        val ok = tts?.setLanguage(Locale.forLanguageTag(tag)) ?: TextToSpeech.LANG_NOT_SUPPORTED
+        if (ok < TextToSpeech.LANG_AVAILABLE) tts?.setLanguage(Locale.ENGLISH)
+    }
+
+    fun stop() { tts?.stop() }
 
     fun say(text: String) {
         if (ready) tts?.speak(text, TextToSpeech.QUEUE_ADD, null, text.hashCode().toString())

@@ -61,20 +61,21 @@ import org.json.JSONObject
 /** The last 24 hours: room-phone events, care logs and alerts, newest first. */
 @Composable
 fun TimelineTab(ui: UiData) {
+    LazyColumn(Modifier.fillMaxSize()) { timelineItems(ui) }
+}
+
+/** The timeline as list items, so a screen can put it under its own header in one scrolling list. */
+fun androidx.compose.foundation.lazy.LazyListScope.timelineItems(ui: UiData) {
     val items = ui.timeline.filterNot {
         it.optString("type") == "detection" && it.optString("kind") == "cry" && it.optJSONObject("payload")?.optString("phase") == "start"
     }.distinctBy { it.optString("type") + it.optString("id") }
     if (items.isEmpty()) {
-        LazyColumn(Modifier.fillMaxSize()) {
-            item { Text(stringResource(R.string.timeline_empty), Modifier.padding(32.dp), style = MaterialTheme.typography.titleMedium) }
-        }
+        item { Text(stringResource(R.string.timeline_empty), Modifier.padding(32.dp), style = MaterialTheme.typography.titleMedium) }
         return
     }
-    LazyColumn(Modifier.fillMaxSize()) {
-        items(items, key = { it.optString("type") + it.optString("id") }) { item ->
-            TimelineRow(item, ui)
-            HorizontalDivider(Modifier.padding(start = 72.dp))
-        }
+    items(items, key = { it.optString("type") + it.optString("id") }) { item ->
+        TimelineRow(item, ui)
+        HorizontalDivider(Modifier.padding(start = 72.dp))
     }
 }
 

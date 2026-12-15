@@ -23,7 +23,7 @@ from noema_contract.models import (
 from ..deps import Access, baby_access, current_device, get_fanout, get_session
 from ..ingest import Fanout, IngestError, check_source, forward_command, ingest, to_utc
 from ..models import Alert, CareLog, Device, Event, Reading
-from ..roles import Perm
+from ..roles import Perm, role_sees_alert
 
 router = APIRouter(prefix="/v1", tags=["data"])
 
@@ -218,6 +218,7 @@ async def alerts(
     q = select(Alert).where(Alert.baby_id == access.baby_id, Alert.ts >= start, Alert.ts < end)
     if status_:
         q = q.where(Alert.status == status_)
-    return [_alert(a) for a in (await session.execute(q.order_by(Alert.ts.desc()))).scalars()]
+    rows = (await session.execute(q.order_by(Alert.ts.desc()))).scalars()
+    return [_alert(a) for a in rows if role_sees_alert(access.role, a.category)]
 
 

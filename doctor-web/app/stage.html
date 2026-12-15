@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>NOEMA · Stage panel</title>
+  <link rel="stylesheet" href="style.css">
+  <style>
+    .scenes { display:grid; gap:10px; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); }
+    .scenes button { min-height:72px; text-align:left; flex-direction:column; align-items:flex-start; justify-content:center; }
+    .scenes button b { font-size:17px; } .scenes button span { font-size:13px; color:var(--muted); font-weight:400; }
+    .pill { display:inline-block; padding:2px 10px; border-radius:999px; font-weight:700; font-size:13px; border:2px solid currentColor; }
+    .on { color:var(--ok); } .off { color:var(--danger); } .soso { color:var(--warn); }
+    #log li { margin:4px 0; }
+  </style>
+</head>
+<body>
+  <header class="top"><span class="brand"><span class="dot"></span>NOEMA <span class="muted">stage panel</span></span>
+    <span class="row"><button id="reset" class="primary">Reset the stage</button></span></header>
+  <main id="main">
+    <div id="login" class="card" style="max-width:420px;margin:30px auto;display:none">
+      <h1>Stage panel</h1><p class="muted">Sign in as a parent of the demo baby.</p>
+      <form id="f" class="form" style="grid-template-columns:1fr">
+        <label>Email <input name="email" type="email" value="priya@noema.demo" required></label>
+        <label>Password <input name="password" type="password" required></label>
+        <button class="primary">Sign in</button><p id="err" class="allergy" role="alert"></p>
+      </form>
+    </div>
+    <div id="panel" style="display:none">
+      <div class="grid">
+        <div class="card"><h2 style="margin-top:0">Room phones</h2><div id="devices"></div></div>
+        <div class="card"><h2 style="margin-top:0">Services and phones</h2><div id="services"></div></div>
+      </div>
+      <h2>Scenes <span class="small">(fallback if a phone or camera misbehaves: sends what the nursery phone would send)</span></h2>
+      <div class="scenes" id="scenes"></div>
+      <h2>What just happened</h2>
+      <div class="card"><ul id="log" aria-live="polite"></ul></div>
+    </div>
+  </main>
+  <div id="toast" role="status" aria-live="polite"></div>
+  <script type="module">
+    let token = sessionStorage.getItem("noema_stage_token"), baby = sessionStorage.getItem("noema_stage_baby");
+    const H = () => ({ Authorization: "Bearer " + token });
+    const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+    const toast = (m) => { const t = document.getElementById("toast"); t.textContent = m; t.style.display = "block"; setTimeout(() => t.style.display = "none", 3000); };
+    const log = (m) => { const li = document.createElement("li"); li.textContent = new Date().toLocaleTimeString() + "  " + m; document.getElementById("log").prepend(li); };
+    async function call(method, path) {
+      const r = await fetch(path + (path.includes("?") ? "&" : "?") + "baby_id=" + baby, { method, headers: H() });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.detail || r.status);
+      return j;
+    }
+    async function status() {
+      const s = await call("GET", "/v1/demo/status");
+      const ago = (x) => x === null ? "never" : x < 90 ? x + " s ago" : Math.round(x / 60) + " min ago";
+      document.getElementById("devices").innerHTML = s.devices.map((d) =>
+        `<p><span class="pill ${d.connected ? "on" : "off"}">${d.connected ? "connected" : "offline"}</span> <b>${esc(d.name)}</b> · seen ${ago(d.seconds_ago)}
+         ${d.battery_pct != null ? "· battery " + d.battery_pct + "%" : ""} ${d.camera_ok === false ? '<span class="off">· camera problem</span>' : ""}
+         ${d.video_source === "file" ? "· playing recorded video" : ""}</p>`).join("") +
+        `<p class="small">Phones use: <b>${s.server_addresses.map(esc).join(" or ")}</b></p>`;
+      const sv = s.services, pill = (on, txt, soft) => `<span class="pill ${on ? "on" : soft ? "soso" : "off"}">${txt}</span>`;
+      document.getElementById("services").innerHTML =
+        `<p>${pill(sv.push, "Push")} ${pill(sv.gemini, "Gemini", 1)} ${pill(sv.elevenlabs, "ElevenLabs", 1)} ${pill(sv.reasoner, "Reasoner", 1)}</p>` +
+        s.people.filter((p) => p.role !== "doctor").map((p) => `<p>${pill(p.push_tokens > 0, p.push_tokens ? "phone ready" : "no phone", p.role === "grandparent")} ${esc(p.name)} (${p.role})</p>`).join("") +
+        `<p>Open alerts: <b>${s.open_alerts}</b> · baby alone after ${s.settings.alone_minutes ?? 5} min · escalation every ${s.settings.escalation_seconds ?? 120} s</p>`;
+    }
+    async function start() {
+      document.getElementById("login").style.display = "none";
+      document.getElementById("panel").style.display = "block";
+      const scenes = await call("GET", "/v1/demo/scenes");
+      document.getElementById("scenes").innerHTML = scenes.map((s) =>
+        `<button data-scene="${s.name}"><b>${esc(s.name.replaceAll("_", " "))}</b><span>${esc(s.what)}</span></button>`).join("");
+      document.querySelectorAll("[data-scene]").forEach((b) => b.onclick = async () => {
+        b.disabled = true;
+        try { const r = await call("POST", "/v1/demo/scene/" + b.dataset.scene); log(`Scene "${b.dataset.scene}" sent` + (r.pushed_alerts ? ` (${r.pushed_alerts} alert pushed)` : "")); }
+        catch (e) { log(`Scene "${b.dataset.scene}" failed: ${e.message}`); }
+        b.disabled = false; status();
+      });
+      document.getElementById("reset").onclick = async () => {
+        const r = await call("POST", "/v1/demo/reset"); log(`Reset: ${r.resolved} alerts closed, sounds stopped`); status();
+      };
+      await status(); setInterval(() => status().catch(() => {}), 5000);
+      const ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws/app?token=${token}&baby_id=${baby}`);
+      ws.onmessage = (m) => { const e = JSON.parse(m.data); const p = e.payload || {};
+        if (e.type === "alert") log(`ALERT [${p.severity}] ${p.title}`);
+        else if (e.type === "alert_update") log(`Alert ${p.action}${p.note ? ": " + p.note : ""}`);
+        else if (e.type === "care_log") log(`Logged: ${p.kind}${p.medicine_name ? " " + p.medicine_name : ""}${p.celsius ? " " + p.celsius + " °C" : ""}`);
+        else if (e.type === "detection") log(`Room phone: ${p.kind} ${p.what || p.phase || p.label || p.transition || ""}`);
+        else if (e.type === "notice") log(`Medicine ${p.change || e.change} by ${e.by}`); };
+    }
+    document.getElementById("f").onsubmit = async (ev) => {
+      ev.preventDefault();
+      const f = new FormData(ev.target);
+      const r = await fetch("/v1/auth/login", { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: f.get("email"), password: f.get("password") }) });
+      if (!r.ok) return (document.getElementById("err").textContent = "Wrong email or password.");
+      token = (await r.json()).token;
+      const babies = await (await fetch("/v1/babies", { headers: H() })).json();
+      baby = babies[0].id;
+      sessionStorage.setItem("noema_stage_token", token); sessionStorage.setItem("noema_stage_baby", baby);
+      start().catch((e) => toast(e.message));
+    };
+    if (token && baby) start().catch(() => { document.getElementById("login").style.display = "block"; });
+    else document.getElementById("login").style.display = "block";
+  </script>
+</body>
+</html>

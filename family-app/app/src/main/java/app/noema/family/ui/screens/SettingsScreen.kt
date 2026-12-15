@@ -85,9 +85,15 @@ fun SettingsScreen(onBack: () -> Unit, onLargeText: (Boolean) -> Unit) {
                 session.largeText = it
                 onLargeText(it)
             }
-            if (Build.VERSION.SDK_INT >= 33) SecondaryButton(stringResource(R.string.language), {
-                context.startActivity(Intent(Settings.ACTION_APP_LOCALE_SETTINGS, Uri.parse("package:${context.packageName}")))
-            }, Modifier.fillMaxWidth().padding(vertical = 8.dp))
+            Text(stringResource(R.string.language), fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                modifier = Modifier.padding(top = 8.dp))
+            app.noema.family.ui.screens.LanguagePicker()
+            var natural by remember { mutableStateOf(session.naturalVoice) }
+            if (ui.voice?.optBoolean("natural_voice") == true)
+                ToggleRow(stringResource(R.string.natural_voice), stringResource(R.string.natural_voice_desc), natural) {
+                    natural = it
+                    session.naturalVoice = it
+                }
 
             // ---------------- my alerts (this person only)
             prefs?.let { p ->
@@ -142,8 +148,11 @@ fun SettingsScreen(onBack: () -> Unit, onLargeText: (Boolean) -> Unit) {
                 SectionTitle(stringResource(R.string.family_settings))
                 ToggleRow(stringResource(R.string.auto_soothe), stringResource(R.string.auto_soothe_desc),
                     s.optBoolean("auto_soothe", false), enabled = canEdit) { v -> save { put("auto_soothe", v) } }
+                ToggleRow(stringResource(R.string.noisy_room), stringResource(R.string.noisy_room_desc),
+                    s.optBoolean("noisy_room", false), enabled = canEdit) { v -> save { put("noisy_room", v) } }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("lullaby" to R.string.lullaby, "white_noise" to R.string.white_noise, "shush" to R.string.shush).forEach { (snd, label) ->
+                    listOf("lullaby" to R.string.lullaby, "white_noise" to R.string.white_noise, "shush" to R.string.shush,
+                        "parent_voice" to R.string.parent_voice).forEach { (snd, label) ->
                         FilterChip(s.optString("soothe_sound", "lullaby") == snd, { save { put("soothe_sound", snd) } },
                             { Text(stringResource(label)) }, Modifier.heightIn(min = 48.dp), enabled = canEdit)
                     }

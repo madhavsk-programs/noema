@@ -129,6 +129,13 @@ class BackendClient(
             .execute().use { r -> if (r.isSuccessful) JSONObject(r.body!!.string()) else null }
     }.getOrNull()
 
+    /** PUT /v1/device/zones: zones drawn on this phone's own screen. Blocking. */
+    fun putZones(zones: JSONArray): Boolean = runCatching {
+        val body = JSONObject().put("zones", zones).toString().toRequestBody("application/json".toMediaType())
+        http.newCall(Request.Builder().url("$serverUrl/v1/device/zones").header("Authorization", "Bearer $deviceToken")
+            .put(body).build()).execute().use { it.isSuccessful }
+    }.getOrDefault(false)
+
     /** Upload a snapshot / clip. Blocking; returns true when stored (or already stored). */
     fun uploadClip(meta: JSONObject, contentType: String, file: File? = null, bytes: ByteArray? = null): Boolean {
         val media = contentType.toMediaType()
@@ -166,6 +173,17 @@ class BackendClient(
                 }
                 return JSONObject(text)
             }
+        }
+
+        /** The parent's voice (an asset id, or "latest"). Blocking; null if there is none yet. */
+        fun fetchVoice(serverUrl: String, deviceToken: String, which: String): ByteArray? {
+            val req = Request.Builder()
+                .url(serverUrl.trimEnd('/') + "/v1/device/voice/" + which)
+                .header("Authorization", "Bearer $deviceToken")
+                .build()
+            return runCatching {
+                OkHttpClient().newCall(req).execute().use { resp -> if (resp.isSuccessful) resp.body?.bytes() else null }
+            }.getOrNull()
         }
 
         /** ICE servers for live video. Blocking. */

@@ -56,6 +56,8 @@ class Baby(Base):
     sex: Mapped[str | None] = mapped_column(String(10))
     blood_group: Mapped[str | None] = mapped_column(String(5))
     allergies: Mapped[list] = mapped_column(default=list)
+    # Emergency card: conditions, doctor_name, doctor_phone, hospital, contacts [{name, phone}]
+    health: Mapped[dict] = mapped_column(JSON, default=dict)
     settings: Mapped[dict] = mapped_column(JSON, default=dict)  # contract DeviceSettings
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
 
@@ -238,11 +240,22 @@ class Medicine(Base):
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
     baby_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("babies.id", ondelete="CASCADE"), index=True)
     name: Mapped[str] = mapped_column(String(200))
-    strength: Mapped[str | None] = mapped_column(String(100))
+    ingredient: Mapped[str | None] = mapped_column(String(100))  # generic name, e.g. paracetamol
+    strength: Mapped[str | None] = mapped_column(String(100))  # "120 mg/5 ml", "400 IU/ml"
     form: Mapped[str | None] = mapped_column(String(50))  # syrup, drops, tablet ...
+    measure: Mapped[str | None] = mapped_column(String(20))  # syringe | dropper | spoon | cup | tablet
     instructions: Mapped[str | None] = mapped_column(Text)
+    as_needed: Mapped[bool] = mapped_column(default=False)  # SOS / PRN: no fixed times
+    as_needed_amount: Mapped[float | None] = mapped_column(Float)
+    as_needed_unit: Mapped[str | None] = mapped_column(String(20))
+    min_hours_between: Mapped[float | None] = mapped_column(Float)
+    max_per_day: Mapped[int | None] = mapped_column(Integer)
     status: Mapped[str] = mapped_column(String(20), default="pending_review")  # pending_review | approved | stopped
     source: Mapped[str] = mapped_column(String(20), default="manual")  # manual | prescription_scan
+    prescription_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    unclear: Mapped[list] = mapped_column(JSON, default=list)  # fields the scan could not read: [{field, note}]
+    check: Mapped[list] = mapped_column(JSON, default=list)  # dose-check findings
+    approved_by: Mapped[uuid.UUID | None] = mapped_column(Uuid)
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
 
 
@@ -255,3 +268,120 @@ class DoseSchedule(Base):
     unit: Mapped[str] = mapped_column(String(20))
     start_date: Mapped[date] = mapped_column(Date)
     end_date: Mapped[date | None] = mapped_column(Date)
+
+
+class Prescription(Base):
+    __tablename__ = "prescriptions"
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    baby_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("babies.id", ondelete="CASCADE"), index=True)
+    photo_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    doctor: Mapped[str | None] = mapped_column(String(200))
+    written_on: Mapped[str | None] = mapped_column(String(40))
+    raw: Mapped[dict] = mapped_column(JSON, default=dict)  # what the reader returned
+    created_by: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+
+class Photo(Base):
+    """Photos people take in the family app: dose proof, symptoms, prescriptions, certificates."""
+
+    __tablename__ = "photos"
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    baby_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("babies.id", ondelete="CASCADE"), index=True)
+    kind: Mapped[str] = mapped_column(String(20))  # dose | symptom | prescription | vaccine | milestone | other
+    content_type: Mapped[str] = mapped_column(String(40))
+    size_bytes: Mapped[int] = mapped_column(Integer)
+    path: Mapped[str] = mapped_column(String(300))
+    created_by: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+
+class VaccineRecord(Base):
+    __tablename__ = "vaccine_records"
+    __table_args__ = (UniqueConstraint("baby_id", "code"),)
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    baby_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("babies.id", ondelete="CASCADE"), index=True)
+    code: Mapped[str] = mapped_column(String(30))
+    given_on: Mapped[date] = mapped_column(Date)
+    photo_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    note: Mapped[str | None] = mapped_column(Text)
+    logged_by: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+
+
+class MilestoneRecord(Base):
+    __tablename__ = "milestone_records"
+    __table_args__ = (UniqueConstraint("baby_id", "code"),)
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    baby_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("babies.id", ondelete="CASCADE"), index=True)
+    code: Mapped[str] = mapped_column(String(40))
+    achieved_on: Mapped[date] = mapped_column(Date)
+    photo_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    clip_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    note: Mapped[str | None] = mapped_column(Text)
+
+
+class Reminder(Base):
+    """A reminder or alert that must happen once (dose prompts, missed doses, vaccine reminders)."""
+
+    __tablename__ = "reminders"
+    baby_id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True)
+    key: Mapped[str] = mapped_column(String(120), primary_key=True)
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+
+class AlertText(Base):
+    """An alert's wording in one language, written by NOEMA-Reasoner (or the templates)."""
+
+    __tablename__ = "alert_texts"
+    alert_id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True)
+    lang: Mapped[str] = mapped_column(String(5), primary_key=True)
+    title: Mapped[str] = mapped_column(String(300))
+    message: Mapped[str] = mapped_column(Text)
+    source: Mapped[str] = mapped_column(String(20))  # reasoner | gemini | template
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+
+class Story(Base):
+    """A day's story in one language (past days are kept; today's is refreshed)."""
+
+    __tablename__ = "stories"
+    baby_id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True)
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
+    lang: Mapped[str] = mapped_column(String(5), primary_key=True)
+    text: Mapped[str] = mapped_column(Text)
+    source: Mapped[str] = mapped_column(String(20))
+    facts: Mapped[dict] = mapped_column(JSON, default=dict)
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+
+class VoiceAsset(Base):
+    """Audio the room phone can play or a family member can hear: a parent's recording,
+    a soothing clip in the parent's (cloned) voice, or a voice note and its translation."""
+
+    __tablename__ = "voice_assets"
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    baby_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("babies.id", ondelete="CASCADE"), index=True)
+    kind: Mapped[str] = mapped_column(String(20))  # recording | soothe | note | note_translated
+    title: Mapped[str | None] = mapped_column(String(200))
+    text: Mapped[str | None] = mapped_column(Text)
+    lang: Mapped[str | None] = mapped_column(String(5))
+    content_type: Mapped[str] = mapped_column(String(40))
+    path: Mapped[str] = mapped_column(String(300))
+    size_bytes: Mapped[int] = mapped_column(Integer)
+    created_by: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+
+class VoiceNote(Base):
+    """A spoken message between family members, translated into the listener's language."""
+
+    __tablename__ = "voice_notes"
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    baby_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("babies.id", ondelete="CASCADE"), index=True)
+    sender_id: Mapped[uuid.UUID] = mapped_column(Uuid)
+    to: Mapped[str] = mapped_column(String(20))  # caregivers | parents | family
+    audio_id: Mapped[uuid.UUID] = mapped_column(Uuid)  # the sender's recording (VoiceAsset)
+    transcript: Mapped[str | None] = mapped_column(Text)
+    spoken_lang: Mapped[str | None] = mapped_column(String(5))
+    translations: Mapped[dict] = mapped_column(JSON, default=dict)  # lang -> {text, audio_id}
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)

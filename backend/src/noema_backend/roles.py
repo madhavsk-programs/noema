@@ -39,3 +39,15 @@ PERMISSIONS: dict[str, set[Perm]] = {
 
 def has_perm(role: str, perm: Perm) -> bool:
     return perm in PERMISSIONS.get(role, set())
+
+
+# Alerts a caregiver (nanny) doesn't need: planning and housekeeping that parents handle.
+PARENT_ONLY_ALERTS = ("health:vaccine", "health:growth", "room:", "device:", "pattern:", "routine:missed",
+                      "medicine:missed", "medicine:not_given", "medicine:too_soon", "medicine:too_many", "medicine:double")
+
+
+def role_sees_alert(role: str, category: str | None) -> bool:
+    """Caregivers see what needs them now (safety, crying, health, SOS); parents and others see everything."""
+    if role != "caregiver" or not category:
+        return True
+    return not any(category == p or (p.endswith(":") and category.startswith(p)) for p in PARENT_ONLY_ALERTS)

@@ -11,6 +11,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -108,10 +109,17 @@ fun LiveScreen(deviceId: String, title: String, onBack: () -> Unit) {
     val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { micAllowed = it }
     val renderer = remember { SurfaceViewRenderer(context) }
     val session = remember { mutableStateOf<LiveSession?>(null) }
+    // The stream's shape (width / height, after rotation): the view takes exactly that shape so nothing is cropped.
+    var aspect by remember { mutableStateOf<Float?>(null) }
 
     LaunchedEffect(Unit) { if (!micAllowed) micPermission.launch(Manifest.permission.RECORD_AUDIO) }
     DisposableEffect(Unit) {
-        renderer.init(Rtc.egl.eglBaseContext, null)
+        renderer.init(Rtc.egl.eglBaseContext, object : RendererCommon.RendererEvents {
+            override fun onFirstFrameRendered() {}
+            override fun onFrameResolutionChanged(w: Int, h: Int, rotation: Int) {
+                if (w > 0 && h > 0) aspect = if (rotation % 180 == 0) w.toFloat() / h else h.toFloat() / w
+            }
+        })
         renderer.setScalingType(RendererCommon.ScalingType.SCALE_ASPECT_FIT)
         onDispose {
             session.value?.close()
@@ -135,7 +143,9 @@ fun LiveScreen(deviceId: String, title: String, onBack: () -> Unit) {
             colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Black),
         )
         Box(Modifier.weight(1f).fillMaxWidth()) {
-            AndroidView({ renderer }, Modifier.fillMaxSize().semantics { contentDescription = context.getString(R.string.live_video_of, title) })
+            AndroidView({ renderer }, Modifier.align(Alignment.Center)
+                .then(aspect?.let { Modifier.fillMaxWidth().aspectRatio(it, matchHeightConstraintsFirst = it < 1f) } ?: Modifier.fillMaxSize())
+                .semantics { contentDescription = context.getString(R.string.live_video_of, title) })
             Text(status, color = Color.White, fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(16.dp).clip(RoundedCornerShape(8.dp))
                     .background(if (status == context.getString(R.string.live_live)) Danger else Color(0xAA000000))

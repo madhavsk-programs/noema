@@ -8,7 +8,7 @@ plugins {
 
 android {
     namespace = "app.noema.room"
-    compileSdk = 36
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "app.noema.room"
@@ -60,7 +60,9 @@ dependencies {
     implementation("androidx.activity:activity-compose:1.10.1")
     implementation(platform("androidx.compose:compose-bom:2025.05.00"))
     implementation("androidx.compose.ui:ui")
-    implementation("androidx.compose.material3:material3")
+    // Material 3 Expressive (ButtonGroup, SplitButton, wavy progress, MaterialShapes, LoadingIndicator...)
+    implementation("androidx.compose.material3:material3:1.5.0")
+    implementation("androidx.compose.material:material-icons-extended")
 
     implementation("androidx.camera:camera-core:1.4.2")
     implementation("androidx.camera:camera-camera2:1.4.2")
@@ -68,7 +70,9 @@ dependencies {
     implementation("androidx.camera:camera-view:1.4.2")
 
     // On-device AI: YAMNet (sounds) and EfficientDet-Lite0 (people/objects) via MediaPipe Tasks
-    implementation("com.google.mediapipe:tasks-audio:0.10.20")
+    // Sound classes (YAMNet) run on the TensorFlow Lite runtime: MediaPipe's audio and vision
+    // libraries can't be used together (each ships its own MediaPipe core and the vision tasks crash).
+    implementation("com.google.ai.edge.litert:litert:1.4.0")
     implementation("com.google.mediapipe:tasks-vision:0.10.20")
     // QR pairing (bundled on-device model)
     implementation("com.google.mlkit:barcode-scanning:17.3.0")

@@ -99,10 +99,26 @@ class NoemaMessagingService : FirebaseMessagingService() {
 
     /** Notification messages arrive here only while the app is in the foreground. */
     override fun onMessageReceived(message: RemoteMessage) {
+        // Alerts stopped on this phone: no alarm, sound or voice until the person starts them again.
+        if (app.noema.family.data.AppState.session.alertsPaused) return
         val n = message.notification
         val data = message.data
         when (data["kind"]) {
             "routine" -> if (app.noema.family.data.AppState.session.speakAlerts) Speaker.say(n?.title ?: data["title"].orEmpty())
+            // Medicine time: read the medicine and amount aloud (picture-and-voice reminder), then refresh today's doses.
+            "dose" -> {
+                if (app.noema.family.data.AppState.session.speakAlerts)
+                    Speaker.say((n?.title ?: data["title"].orEmpty()) + ". " + (n?.body ?: data["body"].orEmpty()))
+                CoroutineScope(Dispatchers.Main).launch { runCatching { app.noema.family.data.AppState.refreshCare() } }
+            }
+            "medicine_update" -> {
+                if (app.noema.family.data.AppState.session.speakAlerts)
+                    Speaker.say((n?.title ?: data["title"].orEmpty()) + ". " + (n?.body ?: data["body"].orEmpty()))
+                CoroutineScope(Dispatchers.Main).launch { runCatching { app.noema.family.data.AppState.refreshCare() } }
+            }
+            // A voice note: read its (translated) text aloud for caregivers who prefer listening.
+            "voice_note" -> if (app.noema.family.data.AppState.session.speakAlerts)
+                Speaker.say((n?.title ?: data["title"].orEmpty()) + ". " + (n?.body ?: data["body"].orEmpty()))
             "ring" -> return Ring.show(this, data["alert_id"].orEmpty(), data["title"].orEmpty(), data["body"].orEmpty())
             "hospital" -> return Ring.hospital(this, data["title"].orEmpty(), data["body"].orEmpty())
         }

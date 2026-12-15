@@ -12,6 +12,13 @@ from noema_backend.main import create_app
 from noema_backend.notify import LogNotifier
 
 
+@pytest.fixture(autouse=True)
+def _photos_in_tmp(tmp_path, monkeypatch):
+    """Family photos and audio from tests go to the test's temp folder, not data/."""
+    monkeypatch.setattr("noema_backend.health.photos_dir", lambda: tmp_path / "photos")
+    monkeypatch.setattr("noema_backend.voice.voice_dir", lambda: tmp_path / "voice")
+
+
 @pytest.fixture
 def client(tmp_path):
     set_database(Database(Settings(database_url=f"sqlite+aiosqlite:///{(tmp_path / 't.db').as_posix()}")))

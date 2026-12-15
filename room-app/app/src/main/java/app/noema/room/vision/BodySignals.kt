@@ -24,6 +24,15 @@ class SleepTracker(private val onChange: (asleep: Boolean) -> Unit) {
     fun onEyes(closed: Boolean, now: Long) { eyes.addLast(now to closed); trim(eyes, now, 60_000) }
     fun onCry(now: Long) { lastCryMs = now }
 
+    /** No baby to judge (camera blocked, nobody in the cot): forget the evidence; sleep is unknown. */
+    fun unknown() {
+        if (state == "unknown" && motion.isEmpty()) return
+        val wasAsleep = state == "asleep" || state == "stirring"
+        motion.clear(); eyes.clear()
+        candidate = "unknown"; state = "unknown"
+        if (wasAsleep) onChange(false)
+    }
+
     fun evaluate(now: Long) {
         if (now - lastEval < 5_000) return
         lastEval = now

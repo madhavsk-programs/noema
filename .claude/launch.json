@@ -6,6 +6,18 @@
       "runtimeExecutable": "uv",
       "runtimeArgs": ["run", "python", "-m", "noema_backend.main"],
       "port": 8000
+    },
+    {
+      "name": "demo",
+      "runtimeExecutable": "uv",
+      "runtimeArgs": ["run", "python", "-m", "noema_demo.stage", "up"],
+      "port": 8000
+    },
+    {
+      "name": "demo-keep",
+      "runtimeExecutable": "uv",
+      "runtimeArgs": ["run", "python", "-m", "noema_demo.stage", "up", "--keep"],
+      "port": 8000
     }
   ]
 }

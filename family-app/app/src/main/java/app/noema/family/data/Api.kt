@@ -4,6 +4,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -79,6 +80,83 @@ class Api(val server: String, @Volatile var token: String? = null) {
     suspend fun sos(babyId: String, note: String?) = obj("POST", "/v1/babies/$babyId/sos", JSONObject().apply { note?.let { put("note", it) } })
     suspend fun alertPrefs(babyId: String) = obj("GET", "/v1/babies/$babyId/me/alerts")
     suspend fun putAlertPrefs(babyId: String, p: JSONObject) = obj("PUT", "/v1/babies/$babyId/me/alerts", p)
+    suspend fun setAlertsPaused(babyId: String, paused: Boolean) =
+        obj("PUT", "/v1/babies/$babyId/me/alerts/paused", JSONObject().put("paused", paused))
+
+    // ---- medicines and health (Phase 6)
+    suspend fun medicines(babyId: String) = list("/v1/babies/$babyId/medicines")
+    suspend fun addMedicine(babyId: String, m: JSONObject) = obj("POST", "/v1/babies/$babyId/medicines", m)
+    suspend fun editMedicine(babyId: String, id: String, m: JSONObject) = obj("PUT", "/v1/babies/$babyId/medicines/$id", m)
+    suspend fun approveMedicine(babyId: String, id: String) = obj("POST", "/v1/babies/$babyId/medicines/$id/approve")
+    suspend fun stopMedicine(babyId: String, id: String) = obj("POST", "/v1/babies/$babyId/medicines/$id/stop")
+    suspend fun deleteMedicine(babyId: String, id: String) = call("DELETE", "/v1/babies/$babyId/medicines/$id")
+    suspend fun dosesToday(babyId: String) = list("/v1/babies/$babyId/doses/today")
+    suspend fun scanPrescription(babyId: String, jpeg: ByteArray) = upload("/v1/babies/$babyId/prescriptions/scan", jpeg, emptyMap())
+    suspend fun uploadPhoto(babyId: String, jpeg: ByteArray, kind: String) =
+        upload("/v1/babies/$babyId/photos", jpeg, mapOf("kind" to kind)).getString("photo_id")
+    suspend fun healthProfile(babyId: String) = obj("GET", "/v1/babies/$babyId/health-profile")
+    suspend fun putHealthProfile(babyId: String, p: JSONObject) = obj("PUT", "/v1/babies/$babyId/health-profile", p)
+    suspend fun emergencyCard(babyId: String) = obj("GET", "/v1/babies/$babyId/emergency-card")
+    suspend fun vaccines(babyId: String) = obj("GET", "/v1/babies/$babyId/vaccines")
+    suspend fun markVaccine(babyId: String, code: String, body: JSONObject) = obj("PUT", "/v1/babies/$babyId/vaccines/$code", body)
+    suspend fun unmarkVaccine(babyId: String, code: String) = call("DELETE", "/v1/babies/$babyId/vaccines/$code")
+    suspend fun growth(babyId: String) = obj("GET", "/v1/babies/$babyId/growth")
+    suspend fun milestones(babyId: String) = obj("GET", "/v1/babies/$babyId/milestones")
+    suspend fun markMilestone(babyId: String, code: String) = obj("PUT", "/v1/babies/$babyId/milestones/$code", JSONObject())
+    suspend fun unmarkMilestone(babyId: String, code: String) = call("DELETE", "/v1/babies/$babyId/milestones/$code")
+
+    // ---- home (overhaul): everything the home screen shows, in one call
+    suspend fun home(babyId: String, lang: String) = obj("GET", "/v1/babies/$babyId/home", null, mapOf("lang" to lang))
+
+    // ---- doctor and reports (Phase 8)
+    suspend fun reportPdf(babyId: String, days: Int): ByteArray = bytes("/v1/babies/$babyId/report.pdf?days=$days")
+    suspend fun shareReport(babyId: String, days: Int) = obj("POST", "/v1/babies/$babyId/report/share", JSONObject().put("days", days))
+
+    // ---- NOEMA-Reasoner and voice (Phase 7)
+    suspend fun patchMe(body: JSONObject) = obj("PATCH", "/v1/me", body)
+    suspend fun story(babyId: String, day: String?, lang: String) =
+        obj("GET", "/v1/babies/$babyId/story", null, buildMap { put("lang", lang); day?.let { put("day", it) } })
+    suspend fun ask(babyId: String, question: String, lang: String) =
+        obj("POST", "/v1/babies/$babyId/ask", JSONObject().put("question", question).put("lang", lang))
+    suspend fun alertText(babyId: String, alertId: String, lang: String) =
+        obj("GET", "/v1/babies/$babyId/alerts/$alertId/text", null, mapOf("lang" to lang))
+    suspend fun voiceStatus() = obj("GET", "/v1/voice/status")
+    suspend fun speak(text: String, babyId: String? = null, parentVoice: Boolean = false): ByteArray = withContext(Dispatchers.IO) {
+        val body = JSONObject().put("text", text).put("parent_voice", parentVoice).apply { babyId?.let { put("baby_id", it) } }
+        val req = Request.Builder().url(url("/v1/voice/speak")).post(body.toString().toRequestBody(JSON))
+            .apply { authHeaders.forEach { (k, v) -> header(k, v) } }.build()
+        http.newCall(req).execute().use { r ->
+            if (!r.isSuccessful) throw ApiException(r.code, "Error ${r.code}")
+            r.body!!.bytes()
+        }
+    }
+    suspend fun voiceAssets(babyId: String) = list("/v1/babies/$babyId/voice/assets")
+    suspend fun addRecording(babyId: String, m4a: ByteArray, title: String) =
+        upload("/v1/babies/$babyId/voice/recordings", m4a, mapOf("title" to title, "clone" to "true"), "audio/mp4", "voice.m4a")
+    suspend fun makeSoothe(babyId: String, lang: String) = obj("POST", "/v1/babies/$babyId/voice/soothe", JSONObject().put("lang", lang))
+    suspend fun deleteVoiceAsset(babyId: String, id: String) = call("DELETE", "/v1/babies/$babyId/voice/assets/$id")
+    suspend fun voiceNotes(babyId: String, lang: String) = list("/v1/babies/$babyId/voice-notes", mapOf("lang" to lang))
+    suspend fun sendVoiceNote(babyId: String, m4a: ByteArray, to: String) =
+        upload("/v1/babies/$babyId/voice-notes", m4a, mapOf("to" to to), "audio/mp4", "note.m4a")
+
+    /** Multipart upload of a JPEG (prescriptions, dose proof, symptoms, certificates). */
+    private suspend fun upload(path: String, bytes: ByteArray, fields: Map<String, String>, type: String = "image/jpeg",
+                               filename: String = "photo.jpg"): JSONObject = withContext(Dispatchers.IO) {
+        val body = MultipartBody.Builder().setType(MultipartBody.FORM).apply {
+            fields.forEach { (k, v) -> addFormDataPart(k, v) }
+            addFormDataPart("file", filename, bytes.toRequestBody(type.toMediaType()))
+        }.build()
+        val req = Request.Builder().url(url(path)).post(body).apply { authHeaders.forEach { (k, v) -> header(k, v) } }.build()
+        val slow = http.newBuilder().readTimeout(90, TimeUnit.SECONDS).build()  // reading a prescription takes a while
+        slow.newCall(req).execute().use { r ->
+            val text = r.body?.string().orEmpty()
+            if (!r.isSuccessful) {
+                val detail = runCatching { JSONObject(text).opt("detail")?.toString() }.getOrNull()
+                throw ApiException(r.code, detail ?: "Error ${r.code}")
+            }
+            JSONObject(text)
+        }
+    }
 
     // ---- history
     suspend fun timeline(babyId: String, hoursBack: Long = 24) =

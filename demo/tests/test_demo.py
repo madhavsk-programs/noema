@@ -45,8 +45,12 @@ def test_seed_loads_into_database(tmp_path):
     async def run():
         result = await seed(db, CFG, reset=True, out_dir=tmp_path / "out")
         async with db.sessionmaker() as s:
+            # Only Aarav's records (the seed also adds two other patients for the doctor).
+            baby = result["credentials"]["baby_id"]
+            import uuid as _uuid
+
             counts = [
-                (await s.execute(select(func.count()).select_from(m))).scalar_one()
+                (await s.execute(select(func.count()).select_from(m).where(m.baby_id == _uuid.UUID(baby)))).scalar_one()
                 for m in (Reading, Event, CareLog)
             ]
         await db.dispose()

@@ -71,6 +71,15 @@ sealed interface Screen {
     data object Routine : Screen
     data object CareInsights : Screen
     data object Pair : Screen
+    data object Health : Screen
+    data object Medicines : Screen
+    data object Vaccines : Screen
+    data object Growth : Screen
+    data object Milestones : Screen
+    data object EmergencyCard : Screen
+    data object Ask : Screen
+    data object VoiceNotes : Screen
+    data object ParentVoice : Screen
     data object Settings : Screen
 }
 
@@ -82,9 +91,25 @@ class Navigator {
 }
 
 class MainActivity : ComponentActivity() {
+    /** The language picked inside NOEMA wins over the phone's language (works on every Android version). */
+    override fun attachBaseContext(base: android.content.Context) {
+        val chosen = app.noema.family.data.Session(base).appLanguage
+        if (chosen == null) return super.attachBaseContext(base)
+        val config = android.content.res.Configuration(base.resources.configuration)
+        config.setLocale(java.util.Locale.forLanguageTag(chosen))
+        super.attachBaseContext(base.createConfigurationContext(config))
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Phones stay upright; tablets (the nanny's) may turn for the two-pane layout.
+        if (resources.configuration.smallestScreenWidthDp < 600)
+            requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        val lang = resources.configuration.locales[0].language.let { if (it in setOf("hi", "ta")) it else "en" }
+        AppState.languageChanged(lang)
         Speaker.init(this)
+        Speaker.setLanguage(lang)
+        app.noema.family.push.AudioOut.init(this)
         setContent { App() }
     }
 }
@@ -96,12 +121,17 @@ private fun App() {
     NoemaTheme(largeText = largeText) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             val ui by AppState.ui.collectAsStateWithLifecycle()
+            val relaunch by AppState.relaunch.collectAsStateWithLifecycle()
+            val activity = LocalContext.current as? android.app.Activity
+            LaunchedEffect(relaunch) { if (relaunch != null && relaunch != AppState.lang) activity?.recreate() }
             val nav = remember { Navigator() }
             val notifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
             LaunchedEffect(ui.loggedIn) {
                 if (ui.loggedIn && Build.VERSION.SDK_INT >= 33) notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
             }
             BackHandler(enabled = nav.stack.size > 1) { nav.back() }
+            // After signing out (and in again) start from the home screen, not the last screen open.
+            LaunchedEffect(ui.loggedIn) { if (!ui.loggedIn) while (nav.back()) Unit }
 
             Box(Modifier.fillMaxSize().safeDrawingPadding()) {
                 if (!ui.loggedIn) LoginScreen()
@@ -115,6 +145,15 @@ private fun App() {
                     Screen.Routine -> app.noema.family.ui.screens.RoutineScreen { nav.back() }
                     Screen.CareInsights -> app.noema.family.ui.screens.CareInsightsScreen { nav.back() }
                     Screen.Pair -> PairScreen { nav.back() }
+                    Screen.Health -> app.noema.family.ui.screens.HealthScreen(nav) { nav.back() }
+                    Screen.Medicines -> app.noema.family.ui.screens.MedicinesScreen { nav.back() }
+                    Screen.Vaccines -> app.noema.family.ui.screens.VaccinesScreen { nav.back() }
+                    Screen.Growth -> app.noema.family.ui.screens.GrowthScreen { nav.back() }
+                    Screen.Milestones -> app.noema.family.ui.screens.MilestonesScreen { nav.back() }
+                    Screen.EmergencyCard -> app.noema.family.ui.screens.EmergencyCardScreen { nav.back() }
+                    Screen.Ask -> app.noema.family.ui.screens.AskScreen { nav.back() }
+                    Screen.VoiceNotes -> app.noema.family.ui.screens.VoiceNotesScreen { nav.back() }
+                    Screen.ParentVoice -> app.noema.family.ui.screens.ParentVoiceScreen { nav.back() }
                     Screen.Settings -> SettingsScreen(onBack = { nav.back() }, onLargeText = { largeText = it })
                 }
                 if (ui.loggedIn) AlertBanner()
@@ -133,6 +172,7 @@ private fun AlertBanner() {
         AppState.incomingAlerts.collect { a ->
             if (a.optString("severity") == "info") return@collect
             alert = a
+            if (AppState.session.alertsPaused) return@collect  // shown in the app, but silently
             Push.show(context, a.optString("alert_id"), a.optString("title"), a.optString("message"), a.optString("severity"))
             if (AppState.session.speakAlerts) Speaker.say("${a.optString("title")}. ${a.optString("message")}")
         }

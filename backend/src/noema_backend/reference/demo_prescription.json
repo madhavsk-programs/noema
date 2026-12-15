@@ -1,0 +1,20 @@
+{
+  "note": "Saved reading of the sample prescription used on stage (docs/DEMO_SCRIPT.md). Used only in demo mode when Gemini can't be reached.",
+  "result": {
+    "doctor_name": "Dr. Ananya Mehta",
+    "date": "on the day",
+    "patient_name": "Aarav",
+    "weight_kg": null,
+    "medicines": [
+      {"name": "Calpol 120", "ingredient": "paracetamol", "strength": "120 mg/5 ml", "form": "syrup", "dose_amount": 4,
+       "dose_unit": "ml", "frequency": "SOS if fever above 100 F", "times_per_day": null, "as_needed": true, "duration_days": null,
+       "instructions": "Only if temperature is above 38 C", "unclear": [], "unclear_notes": null},
+      {"name": "Zinc syrup", "ingredient": "zinc", "strength": "20 mg/5 ml", "form": "syrup", "dose_amount": 5, "dose_unit": "ml",
+       "frequency": "OD", "times_per_day": 1, "as_needed": false, "duration_days": 10, "instructions": "After a feed",
+       "unclear": [], "unclear_notes": null},
+      {"name": "Cetzine", "ingredient": "cetirizine", "strength": null, "form": "drops", "dose_amount": null, "dose_unit": null,
+       "frequency": "1-0-?", "times_per_day": null, "as_needed": false, "duration_days": 5, "instructions": null,
+       "unclear": ["dose_amount", "frequency"], "unclear_notes": "smudged handwriting"}
+    ]
+  }
+}

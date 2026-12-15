@@ -86,6 +86,8 @@ class ReadingAggregator {
         val sleep = when {
             sleepState != null && sleepState != "unknown" && frames > 0 -> sleepState
             frames == 0 -> "unknown"
+            // No baby in view for most of the minute (empty cot, camera blocked): stillness says nothing.
+            babyFrames < frames * 0.3 -> "unknown"
             cry < 1.0 && movement < STILL_MOTION && (noise ?: 0.0) < 50 -> "asleep"
             else -> "awake"
         }

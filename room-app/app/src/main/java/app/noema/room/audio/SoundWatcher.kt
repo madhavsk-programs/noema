@@ -6,10 +6,6 @@ import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
 import android.util.Log
-import com.google.mediapipe.tasks.audio.audioclassifier.AudioClassifier
-import com.google.mediapipe.tasks.audio.core.RunningMode
-import com.google.mediapipe.tasks.components.containers.AudioData
-import com.google.mediapipe.tasks.core.BaseOptions
 import kotlin.math.log10
 import kotlin.math.max
 import kotlin.math.sqrt
@@ -24,6 +20,10 @@ import kotlin.math.sqrt
  */
 class SoundWatcher(context: Context, private val listener: Listener) {
 
+    /** Set from the family's settings (noisy_room): stricter cry detection for loud surroundings. */
+    @Volatile var noisyRoom = false
+    @Volatile private var backgroundDb = 50.0
+
     interface Listener {
         fun onWindow(seconds: Double, isCry: Boolean, cryScore: Double, decibels: Double)
         fun onCryStart(score: Double, pitchHz: Double?)
@@ -32,14 +32,7 @@ class SoundWatcher(context: Context, private val listener: Listener) {
         fun onDangerousSound(label: String, score: Double, decibels: Double)
     }
 
-    private val classifier: AudioClassifier = AudioClassifier.createFromOptions(
-        context,
-        AudioClassifier.AudioClassifierOptions.builder()
-            .setBaseOptions(BaseOptions.builder().setModelAssetPath(MODEL).build())
-            .setRunningMode(RunningMode.AUDIO_CLIPS)
-            .setMaxResults(12)
-            .build(),
-    )
+    private val classifier = Yamnet(context, MODEL)
 
     /** Raw 16 kHz mono samples after each window, for the Rewind recorder. */
     @Volatile var pcmTap: ((FloatArray) -> Unit)? = null
@@ -77,7 +70,6 @@ class SoundWatcher(context: Context, private val listener: Listener) {
     private fun loop() {
         val minBuf = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_FLOAT)
         val samples = FloatArray(WINDOW)
-        val format = AudioData.AudioDataFormat.builder().setNumOfChannels(1).setSampleRate(RATE.toFloat()).build()
         var record: AudioRecord? = null
         while (running) {
             if (paused) {
@@ -107,29 +99,25 @@ class SoundWatcher(context: Context, private val listener: Listener) {
             }
             if (read < WINDOW) continue
             pcmTap?.let { tap -> runCatching { tap(samples.copyOf()) } }
-            runCatching { classify(samples, format) }.onFailure { Log.w(TAG, "classify failed", it) }
+            runCatching { classify(samples) }.onFailure { Log.w(TAG, "classify failed", it) }
         }
         record?.run { stop(); release() }
     }
 
-    private fun classify(samples: FloatArray, format: AudioData.AudioDataFormat) {
+    private fun classify(samples: FloatArray) {
         val db = decibels(samples)
-        val data = AudioData.create(format, WINDOW)
-        data.load(samples)
-        val result = classifier.classify(data)
-        val scores = HashMap<String, Float>()
-        for (r in result.classificationResults()) {
-            for (c in r.classifications()) for (cat in c.categories()) {
-                scores[cat.categoryName()] = max(scores[cat.categoryName()] ?: 0f, cat.score())
-            }
-        }
+        val scores = classifier.classify(samples)
         val cryScore = max(scores["Baby cry, infant cry"] ?: 0f, scores["Crying, sobbing"] ?: 0f).toDouble()
-        val isCry = cryScore >= CRY_THRESHOLD
+        // Noisy room (a venue): the cry must be more certain and clearly louder than the room's usual level.
+        val loudEnough = !noisyRoom || db >= backgroundDb + NOISY_MARGIN_DB
+        val isCry = cryScore >= (if (noisyRoom) NOISY_CRY_THRESHOLD else CRY_THRESHOLD) && loudEnough
+        if (!isCry) backgroundDb = backgroundDb * 0.95 + db * 0.05  // slow average of the room without crying
         listener.onWindow(WINDOW_SECONDS, isCry, cryScore, db)
         if (isCry) pitch(samples)?.let { episodePitch += it }
         trackEpisode(isCry, cryScore)
 
-        (scores["Cough"] ?: 0f).let { if (it >= 0.5f && cooled("cough", 20_000)) listener.onCough(it.toDouble()) }
+        val coughMin = if (noisyRoom) 0.7f else 0.5f
+        (scores["Cough"] ?: 0f).let { if (it >= coughMin && loudEnough && cooled("cough", 20_000)) listener.onCough(it.toDouble()) }
         val alarm = max(scores["Smoke detector, smoke alarm"] ?: 0f, scores["Fire alarm"] ?: 0f)
         if (alarm >= 0.4f && cooled("smoke_alarm", 60_000)) listener.onDangerousSound("smoke_alarm", alarm.toDouble(), db)
         val glass = scores["Shatter"] ?: 0f
@@ -219,5 +207,7 @@ class SoundWatcher(context: Context, private val listener: Listener) {
         private const val WINDOW = 15_600 // YAMNet input: 0.975 s at 16 kHz
         private const val WINDOW_SECONDS = 0.975
         private const val CRY_THRESHOLD = 0.3
+        private const val NOISY_CRY_THRESHOLD = 0.5
+        private const val NOISY_MARGIN_DB = 6.0
     }
 }

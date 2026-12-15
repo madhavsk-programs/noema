@@ -23,6 +23,11 @@ class Prefs(context: Context) {
         get() = sp.getString("baby_id", "") ?: ""
         set(v) = sp.edit().putString("baby_id", v).apply()
 
+    /** Shown on the camera overlay ("Aarav · Asleep"). */
+    var babyName: String
+        get() = sp.getString("baby_name", "Baby") ?: "Baby"
+        set(v) = sp.edit().putString("baby_name", v).apply()
+
     /** Zones from the parent app (set_zones command), as the contract's JSON array. */
     var zonesJson: String
         get() = sp.getString("zones", "[]") ?: "[]"

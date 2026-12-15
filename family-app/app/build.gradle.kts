@@ -27,7 +27,7 @@ val firebase: Map<String, String> = run {
 
 android {
     namespace = "app.noema.family"
-    compileSdk = 36
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "app.noema.family"
@@ -76,7 +76,8 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-process:2.9.1")
     implementation(platform("androidx.compose:compose-bom:2025.05.00"))
     implementation("androidx.compose.ui:ui")
-    implementation("androidx.compose.material3:material3")
+    // Material 3 Expressive (ButtonGroup, SplitButton, wavy progress, MaterialShapes, LoadingIndicator...)
+    implementation("androidx.compose.material3:material3:1.5.0")
     implementation("androidx.compose.material:material-icons-extended")
 
     implementation("com.squareup.okhttp3:okhttp:4.12.0")

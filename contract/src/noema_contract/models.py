@@ -288,7 +288,8 @@ class SleepLog(_CareLog):
 class MedicineLog(_CareLog):
     kind: Literal["medicine"] = "medicine"
     medicine_name: str
-    dose_id: UUID | None = None
+    medicine_id: UUID | None = None
+    dose_id: UUID | None = Field(default=None, description="the scheduled dose this answers (dose schedule id)")
     amount: float | None = Field(default=None, ge=0)
     unit: str | None = None
     status: Literal["given", "skipped", "refused"] = "given"
@@ -302,7 +303,7 @@ class TemperatureLog(_CareLog):
 
 class SymptomLog(_CareLog):
     kind: Literal["symptom"] = "symptom"
-    symptom: Literal["vomit", "loose_motion", "rash", "runny_nose", "cough", "fever", "other"]
+    symptom: Literal["vomit", "loose_motion", "rash", "runny_nose", "cough", "fever", "breathing", "not_feeding", "other"]
 
 
 class GrowthLog(_CareLog):
@@ -427,6 +428,8 @@ class DeviceSettings(_Model):
     soothe_sound: Literal["lullaby", "white_noise", "shush", "parent_voice"] = "lullaby"
     escalation_seconds: int = Field(default=120, ge=20, le=900,
                                     description="unanswered urgent alerts go to the next person after this long")
+    noisy_room: bool = Field(default=False, description="loud surroundings (a venue, a party): crying must be clearly "
+                                                        "louder than the room and more certain before it counts")
 
 
 class SetSettings(_Model):

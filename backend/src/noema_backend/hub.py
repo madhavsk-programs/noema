@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 
 from fastapi import WebSocket
 
-from .roles import Perm, has_perm
+from .roles import Perm, has_perm, role_sees_alert
 
 log = logging.getLogger(__name__)
 
@@ -65,6 +65,8 @@ class Hub:
         sent = 0
         for conn in list(self._room(baby_id).apps):
             if not has_perm(conn.role, perm):
+                continue
+            if message.get("type") == "alert" and not role_sees_alert(conn.role, (message.get("payload") or {}).get("category")):
                 continue
             try:
                 await conn.ws.send_json(message)

@@ -12,6 +12,8 @@ class Settings(BaseSettings):
     pairing_code_minutes: int = 10
     fcm_credentials: str | None = None
     timezone: str = "Asia/Kolkata"
+    # Demo mode: stage-sized timers, the stage panel (/doctor/stage.html) and scene buttons. Never in real use.
+    demo_mode: bool = False
     data_dir: str = "data"  # uploaded snapshots and clips (git-ignored)
     max_upload_mb: int = 60
     # How long uploads are kept on the backend (the room phone keeps its own Rewind).
@@ -24,6 +26,18 @@ class Settings(BaseSettings):
     turn_url: str | None = None
     turn_username: str | None = None
     turn_credential: str | None = None
+    # Prescription scanning (Gemini). Without a key the family app falls back to typing medicines in.
+    gemini_api_key: str | None = None
+    gemini_model: str = "gemini-2.5-flash"
+    # NOEMA-Reasoner: any OpenAI-compatible chat endpoint serving the fine-tuned model.
+    # Without it, NOEMA writes with its built-in templates (and Gemini for open questions, if set).
+    reasoner_url: str | None = None
+    reasoner_model: str = "noema-reasoner"
+    reasoner_api_key: str | None = None
+    # ElevenLabs: natural voices, the parent's own voice, spoken voice-note translations.
+    elevenlabs_api_key: str | None = None
+    elevenlabs_voice_id: str = "21m00Tcm4TlvDq8ikWAM"  # a stock voice for when no parent voice is set up
+    elevenlabs_model: str = "eleven_multilingual_v2"  # speaks English, Hindi and Tamil
 
     @property
     def is_postgres(self) -> bool:

@@ -19,6 +19,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -67,8 +70,13 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         prefs = Prefs(this)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        // Full-screen camera: hide the status and navigation bars (swipe from an edge shows them briefly).
+        androidx.core.view.WindowCompat.getInsetsController(window, window.decorView).apply {
+            hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+            systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        }
         setContent {
-            MaterialTheme(colorScheme = darkColorScheme(primary = Orange, background = Ink, surface = Ink)) {
+            EyeTheme {
                 var paired by remember { mutableStateOf(prefs.isPaired) }
                 var setupDone by remember { mutableStateOf(prefs.setupDone) }
                 Box(Modifier.fillMaxSize().background(Ink)) {
@@ -80,7 +88,10 @@ class MainActivity : ComponentActivity() {
                                 setupDone = true
                             }
                         }
-                        else -> MonitorScreen(
+                        else -> WithPermissions {
+                            // Monitoring starts as soon as the camera screen opens (it was the old screen's job).
+                            LaunchedEffect(Unit) { MonitorService.start(this@MainActivity) }
+                            EyeScreen(
                             onDim = ::setScreenBrightness,
                             onSetup = {
                                 MonitorService.stop(this@MainActivity)
@@ -93,7 +104,8 @@ class MainActivity : ComponentActivity() {
                                 paired = false
                                 setupDone = false
                             },
-                        )
+                            )
+                        }
                     }
                 }
             }
@@ -146,12 +158,17 @@ private fun PairScreen(prefs: Prefs, onPaired: () -> Unit) {
         }
     }
 
-    Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Text("NOEMA", color = Orange, fontSize = 34.sp, fontWeight = FontWeight.Bold)
-        Text("Turn this phone into the room monitor", color = Cream, fontSize = 18.sp)
+    Row(Modifier.fillMaxSize().padding(24.dp), horizontalArrangement = Arrangement.spacedBy(32.dp)) {
+    Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.Center) {
+        Text("NOEMA", color = Orange, fontSize = 44.sp, fontWeight = FontWeight.Black)
+        Text("Turn this phone into the room's eye", color = Cream, fontSize = 20.sp)
+        Spacer(Modifier.height(20.dp))
+        error?.let { Text(it, color = Color(0xFFFF8A80)) }
+    }
+    Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (scanning) {
             Text("Point at the QR code in the parent app", color = Cream)
-            QrScanner(Modifier.fillMaxWidth().height(320.dp).clip(MaterialTheme.shapes.large)) { raw ->
+            QrScanner(Modifier.fillMaxWidth().height(260.dp).clip(MaterialTheme.shapes.large)) { raw ->
                 scanning = false
                 val uri = Uri.parse(raw)
                 val c = uri.getQueryParameter("code")
@@ -181,7 +198,7 @@ private fun PairScreen(prefs: Prefs, onPaired: () -> Unit) {
             OutlinedButton(onClick = { pair(server.trim(), code) }, enabled = !busy && code.isNotBlank(),
                 modifier = Modifier.fillMaxWidth()) { Text(if (busy) "Pairing..." else "Pair") }
         }
-        error?.let { Text(it, color = Color(0xFFFF8A80)) }
+    }
     }
 }
 
@@ -200,127 +217,6 @@ private fun WithPermissions(content: @Composable () -> Unit) {
             Text("Allow")
         }
     }
-}
-
-@Composable
-private fun MonitorScreen(onDim: (Float?) -> Unit, onSetup: () -> Unit, onUnpair: () -> Unit) {
-    val ctx = androidx.compose.ui.platform.LocalContext.current
-    val state by MonitorService.state.collectAsState()
-    var dim by remember { mutableStateOf(false) }
-    val permissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { res ->
-        if (res[Manifest.permission.CAMERA] == true && res[Manifest.permission.RECORD_AUDIO] == true) MonitorService.start(ctx)
-    }
-    LaunchedEffect(Unit) {
-        val missing = REQUIRED.filter { ContextCompat.checkSelfPermission(ctx, it) != PackageManager.PERMISSION_GRANTED }
-        if (missing.isEmpty()) MonitorService.start(ctx) else permissions.launch(missing.toTypedArray())
-    }
-    LaunchedEffect(dim, state.nightLight) {
-        onDim(if (state.nightLight) state.nightLightBrightness.coerceIn(0.05f, 1f) else if (dim) 0.01f else null)
-    }
-
-    if (state.nightLight) {
-        Box(Modifier.fillMaxSize().background(Color(0xFFFFB347)).clickable { dim = !dim })
-        return
-    }
-    if (dim) {
-        Box(Modifier.fillMaxSize().background(Color.Black).clickable { dim = false }, contentAlignment = Alignment.BottomCenter) {
-            Text(statusLine(state), color = Color(0xFF3A3A3A), modifier = Modifier.padding(24.dp))
-        }
-        return
-    }
-
-    Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(14.dp).clip(CircleShape).background(if (state.connected) Color(0xFF4CAF50) else Color(0xFFFFC107)))
-            Spacer(Modifier.size(10.dp))
-            Text(if (state.connected) "Connected" else "Connecting...", color = Cream)
-        }
-        Text("NOEMA", color = Orange, fontSize = 30.sp, fontWeight = FontWeight.Bold)
-        Text(statusLine(state), color = Cream, fontSize = 22.sp)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Chip("Baby in view", state.babyVisible)
-            Chip("Crying", state.crying)
-            Chip("Live", state.liveViewers)
-        }
-        state.playing?.let { Text("Playing: ${it.replace('_', ' ')}", color = Orange) }
-        Button(onClick = { dim = true }, modifier = Modifier.fillMaxWidth().height(52.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = Orange, contentColor = Ink)) {
-            Text("Dim the screen (keeps monitoring)")
-        }
-        BodyLine(state)
-        CaregiverPanel(state)
-        PrivacyPanel(state)
-        Text("Recent", color = Cream.copy(alpha = 0.7f))
-        LazyColumn(Modifier.weight(1f)) {
-            items(state.recent) { Text(it, color = Cream, fontSize = 14.sp, modifier = Modifier.padding(vertical = 3.dp)) }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = { if (state.running) MonitorService.stop(ctx) else MonitorService.start(ctx) }) {
-                Text(if (state.running) "Stop monitoring" else "Start monitoring")
-            }
-            OutlinedButton(onClick = onSetup) { Text("Setup") }
-            OutlinedButton(onClick = onUnpair) { Text("Unpair") }
-        }
-    }
-}
-
-@Composable
-private fun BodyLine(s: MonitorState) {
-    val parts = buildList {
-        add("Sleep: ${s.sleepState}")
-        s.breathingRpm?.let { add("Breathing ~${it.toInt()}/min") }
-        s.painScore?.let { add("Pain-like signs ${it.toInt()}/10") }
-    }
-    Text(parts.joinToString("  ·  "), color = Cream, fontSize = 15.sp)
-}
-
-/** Register the family's caregivers so NOEMA can tell when someone else is in the room. */
-@Composable
-private fun CaregiverPanel(s: MonitorState) {
-    var name by remember { mutableStateOf("") }
-    var error by remember { mutableStateOf<String?>(null) }
-    Column(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(Color(0xFF221D1A)).padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text("Caregivers", color = Orange, fontWeight = FontWeight.Bold)
-        if (s.caregivers.isEmpty()) Text("No one registered yet, so the unknown-person alert is off.", color = Cream, fontSize = 14.sp)
-        s.caregivers.forEach { n ->
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(n, color = Cream, modifier = Modifier.weight(1f))
-                OutlinedButton(onClick = { MonitorService.forget(n) }) { Text("Remove") }
-            }
-        }
-        if (s.enrolling != null) {
-            Text("${s.enrolling}: look at this phone for a few seconds…", color = Orange)
-        } else {
-            OutlinedTextField(name, { name = it }, label = { Text("Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-            OutlinedButton(onClick = {
-                error = if (MonitorService.enroll(name)) null else "Start monitoring first, then try again."
-                name = ""
-            }, enabled = name.isNotBlank()) { Text("Register this person") }
-            error?.let { Text(it, color = Color(0xFFFF8A80), fontSize = 14.sp) }
-        }
-    }
-}
-
-/** What has left this phone: event data, and only the pictures/video the parents allowed. */
-@Composable
-private fun PrivacyPanel(s: MonitorState) {
-    fun kb(b: Long) = if (b < 1024 * 1024) "${b / 1024} KB" else "${"%.1f".format(b / 1048576.0)} MB"
-    Column(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(Color(0xFF221D1A)).padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text("Privacy", color = Orange, fontWeight = FontWeight.Bold)
-        Text("Analysed on this phone: ${"%,d".format(s.framesAnalysed)} frames", color = Cream, fontSize = 14.sp)
-        Text("Rewind kept on this phone: ${s.rewindMinutes.toInt()} min", color = Cream, fontSize = 14.sp)
-        Text("Event data sent: ${kb(s.eventBytesSent)}${if (s.outboxWaiting > 0) " (${s.outboxWaiting} waiting)" else ""}", color = Cream, fontSize = 14.sp)
-        Text("Snapshots sent: ${kb(s.imageBytesUploaded)} · Video sent on request: ${kb(s.videoBytesUploaded)}", color = Cream, fontSize = 14.sp)
-        if (s.source == "file") Text("Analysing a recorded video (demo mode)", color = Orange, fontSize = 14.sp)
-    }
-}
-
-@Composable
-private fun Chip(label: String, on: Boolean) {
-    Text(label, color = if (on) Ink else Cream.copy(alpha = 0.6f), fontSize = 13.sp,
-        modifier = Modifier.clip(CircleShape).background(if (on) Orange else Color(0xFF2A2522)).padding(horizontal = 12.dp, vertical = 6.dp))
 }
 
 private fun statusLine(s: MonitorState): String = when {

@@ -18,11 +18,11 @@ from pathlib import Path
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile, status
 from fastapi.responses import FileResponse
-from pydantic import AwareDatetime, ValidationError
+from pydantic import AwareDatetime, BaseModel, ValidationError
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from noema_contract.models import ClipEnvelope, ClipInfo, CommandEnvelope, DeviceSettings, SetSettings, Source
+from noema_contract.models import ClipEnvelope, ClipInfo, CommandEnvelope, DeviceSettings, SetSettings, Source, Zone
 
 from ..config import get_settings
 from ..db import get_database
@@ -52,8 +52,20 @@ def baby_settings(baby: Baby) -> DeviceSettings:
 async def device_me(device: Device = Depends(current_device), session: AsyncSession = Depends(get_session)):
     """What a room phone needs at start-up: its zones and the family's privacy settings."""
     baby = await session.get(Baby, device.baby_id)
-    return {"device_id": str(device.id), "baby_id": str(device.baby_id), "name": device.name, "room": device.room,
-            "zones": device.zones or [], "settings": baby_settings(baby).model_dump()}
+    return {"device_id": str(device.id), "baby_id": str(device.baby_id), "baby_name": baby.name, "name": device.name,
+            "room": device.room, "zones": device.zones or [], "settings": baby_settings(baby).model_dump()}
+
+
+class ZonesIn(BaseModel):
+    zones: list[Zone]
+
+
+@router.put("/device/zones")
+async def device_zones(body: ZonesIn, device: Device = Depends(current_device), session: AsyncSession = Depends(get_session)):
+    """Zones drawn on the room phone's own screen (the camera view)."""
+    device.zones = [z.model_dump(mode="json") for z in body.zones]
+    await session.commit()
+    return {"zones": device.zones}
 
 
 @router.post("/device/clips", status_code=201)

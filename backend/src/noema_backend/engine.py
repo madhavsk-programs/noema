@@ -44,11 +44,12 @@ from noema_contract.models import (
 )
 
 from . import models as m
+from .timing import Waits
 from . import patterns
 from .baseline import get_baseline
 from .context import cry_context
 
-COOLDOWN = {
+COOLDOWN = Waits({
     "cry_started": timedelta(minutes=10),
     "cry_persistent": timedelta(minutes=10),
     "safety": timedelta(minutes=2),
@@ -58,7 +59,7 @@ COOLDOWN = {
     "pattern": timedelta(minutes=30),
     "fussy_usual": timedelta(minutes=60),
     "soothe": timedelta(minutes=20),
-}
+})
 
 VISUAL_KINDS = {"zone", "presence", "hazard_object", "unknown_adult", "body"}
 SOUND_KINDS = {"cry", "cough", "dangerous_sound"}
@@ -166,10 +167,12 @@ async def on_envelope(session: AsyncSession, env: Envelope) -> list[AlertEnvelop
     elif isinstance(env, ReadingEnvelope):
         out = await _on_reading(session, env)
     elif isinstance(env, CareLogEnvelope):
-        from . import routine
+        from . import health, medicines, routine
 
         out = routine.care_log_alerts(env, await _baby_name(session, env.baby_id))
         out += await routine.resolve_missed(session, env)
+        out += await health.care_log_alerts(session, env)
+        out += await medicines.on_care_log(session, env)
     else:
         return []
     for e in out:

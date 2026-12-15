@@ -16,6 +16,8 @@ import org.json.JSONObject
 
 /** Everything the app shows. */
 data class UiData(
+    /** A saved session exists: stay signed in even while the profile can't load (server restarting, Wi-Fi drop). */
+    val signedIn: Boolean = false,
     val me: JSONObject? = null,
     val babies: List<JSONObject> = emptyList(),
     val baby: JSONObject? = null,
@@ -30,9 +32,17 @@ data class UiData(
     val insights: JSONObject? = null,
     val routineToday: List<JSONObject> = emptyList(),
     val careSummary: JSONObject? = null,
+    /** Today's medicine doses (scheduled and as-needed). */
+    val doses: List<JSONObject> = emptyList(),
+    /** The home screen summary: state, headline, rings, next-up chips, latest snapshot. */
+    val home: JSONObject? = null,
+    /** Which optional services the backend has: natural_voice, translation, reasoner. */
+    val voice: JSONObject? = null,
+    /** Alerts are stopped for this person (server pushes and this phone's sounds) until they start them again. */
+    val alertsPaused: Boolean = false,
     val error: String? = null,
 ) {
-    val loggedIn get() = me != null
+    val loggedIn get() = signedIn || me != null
     val babyId: String get() = baby!!.getString("id")
     val babyName: String get() = baby?.optString("name") ?: "Baby"
     val role: String get() = baby?.optString("my_role") ?: ""
@@ -73,6 +83,13 @@ object AppState {
 
     lateinit var session: Session
         private set
+
+    private val _relaunch = MutableStateFlow<String?>(null)
+    /** Set when the app must restart its screen in another language. */
+    val relaunch: StateFlow<String?> = _relaunch
+
+    /** The app's language (en, hi, ta), set by MainActivity from the resources in use. */
+    @Volatile var lang: String = "en"
     var api: Api? = null
         private set
     private var socket: LiveSocket? = null
@@ -82,13 +99,22 @@ object AppState {
         session = Session(context.applicationContext)
         val token = session.token ?: return
         api = Api(session.server, token)
+        _ui.update { it.copy(signedIn = true) }
         scope.launch {
-            runCatching {
-                val me = api!!.me()
-                _ui.update { it.copy(me = me) }
-                loadBabies(session.babyId)
-            }.onFailure { e ->
-                if (e is ApiException && e.status == 401) logout() else _ui.update { it.copy(error = e.message) }
+            // Keep trying until the server answers; only a rejected token (401) signs out.
+            var wait = 2_000L
+            while (true) {
+                val ok = runCatching {
+                    val me = api!!.me()
+                    _ui.update { it.copy(me = me, error = null) }
+                    syncLanguage(me)
+                    loadBabies(session.babyId)
+                }.onFailure { e ->
+                    if (e is ApiException && e.status == 401) logout() else _ui.update { it.copy(error = e.message) }
+                }
+                if (ok.isSuccess || api == null) break
+                kotlinx.coroutines.delay(wait)
+                wait = (wait * 2).coerceAtMost(15_000L)
             }
         }
     }
@@ -102,8 +128,43 @@ object AppState {
         session.server = s
         session.token = a.token
         val me = a.me()
-        _ui.update { it.copy(me = me, error = null) }
+        // Load everything before switching to the home screen: setting `me` replaces the sign-in screen,
+        // which cancels the coroutine this runs in (its scope belongs to that screen).
+        syncLanguage(me)
         loadBabies(null)
+        _ui.update { it.copy(signedIn = true, me = me, error = null) }
+    }
+
+    /** Tell the backend which language this person reads, so pushes and answers arrive in it. */
+    private suspend fun syncLanguage(me: JSONObject) {
+        val a = api ?: return
+        // Only a language picked in NOEMA is sent: the phone's own language must not overwrite the person's choice
+        // (the nanny's Hindi was replaced by an English emulator's locale).
+        val chosen = session.appLanguage
+        if (chosen != null && me.optString("language") != chosen) runCatching { a.patchMe(JSONObject().put("language", chosen)) }
+        // A fresh device takes the person's own language (the nanny's tablet opens in Hindi).
+        val theirs = me.optString("language")
+        if (chosen == null && theirs in setOf("en", "hi", "ta") && theirs != lang) {
+            session.appLanguage = theirs
+            _relaunch.value = theirs
+        }
+        val v = runCatching { a.voiceStatus() }.getOrNull()
+        _ui.update { it.copy(voice = v) }
+    }
+
+    fun languageChanged(newLang: String) {
+        lang = newLang
+        val me = _ui.value.me ?: return
+        scope.launch { syncLanguage(me) }
+    }
+
+    /** An alert's title and message in the reader's language (written by NOEMA-Reasoner). */
+    private suspend fun localise(alert: JSONObject): JSONObject {
+        if (lang == "en") return alert
+        val a = api ?: return alert
+        val babyId = _ui.value.baby?.optString("id") ?: return alert
+        val t = runCatching { a.alertText(babyId, alert.optString("alert_id"), lang) }.getOrNull() ?: return alert
+        return JSONObject(alert.toString()).put("title", t.optString("title")).put("message", t.optString("message"))
     }
 
     fun logout() {
@@ -111,6 +172,7 @@ object AppState {
         socket = null
         session.token = null
         session.babyId = null
+        session.appLanguage = null  // the next person to sign in gets their own language
         api = null
         _ui.value = UiData()
     }
@@ -127,7 +189,8 @@ object AppState {
         session.babyId = b.getString("id")
         // Caregivers often don't read the screen: read alerts and prompts aloud unless they turned it off.
         if (b.optString("my_role") == "caregiver" && !session.speakChosen) session.speakAlerts = true
-        _ui.update { it.copy(baby = b, alerts = emptyList(), timeline = emptyList(), readings = emptyMap(), devices = emptyList()) }
+        _ui.update { it.copy(baby = b, alerts = emptyList(), timeline = emptyList(), readings = emptyMap(), devices = emptyList(),
+            alertsPaused = session.alertsPaused) }
         socket?.close()
         socket = LiveSocket(session.server, session.token!!, b.getString("id"), ::onMessage) { up ->
             scope.launch {
@@ -138,13 +201,25 @@ object AppState {
         scope.launch { refresh() }
     }
 
+    /** Stop or restart every alarm for this person: on this phone at once, and on the server so pushes stop too. */
+    fun setAlertsPaused(paused: Boolean) {
+        session.alertsPaused = paused
+        _ui.update { it.copy(alertsPaused = paused) }
+        if (paused) app.noema.family.push.NaturalVoice.stop()
+        val a = api ?: return
+        val id = _ui.value.baby?.optString("id") ?: return
+        scope.launch { runCatching { a.setAlertsPaused(id, paused) }.onFailure { Log.w(TAG, "pause sync failed", it) } }
+    }
+
     suspend fun refresh() {
         val a = api ?: return
         val ui = _ui.value
         if (ui.baby == null) return
         val id = ui.babyId
         try {
-            val alerts = if (ui.can("view_alerts")) a.alerts(id) else emptyList()
+            val alerts = (if (ui.can("view_alerts")) a.alerts(id) else emptyList()).mapIndexed { i, al ->
+                if (i < 15 && al.optString("severity") != "info") localise(al) else al
+            }
             val timeline = if (ui.can("view_timeline")) a.timeline(id) else emptyList()
             val devices = if (ui.can("view_live")) a.devices(id) else emptyList()
             val readings = if (ui.can("view_readings")) a.readings(id).groupBy { it.optString("device_id") }
@@ -153,8 +228,13 @@ object AppState {
             val insights = if (ui.can("view_readings")) runCatching { a.insights(id) }.getOrNull() else null
             val routine = if (ui.can("view_care_logs")) runCatching { a.routineToday(id) }.getOrDefault(emptyList()) else emptyList()
             val summary = if (ui.can("view_care_logs")) runCatching { a.careSummary(id) }.getOrNull() else null
+            val doses = if (ui.can("view_care_logs")) runCatching { a.dosesToday(id) }.getOrDefault(emptyList()) else emptyList()
+            val home = if (ui.can("view_care_logs")) runCatching { a.home(id, lang) }.getOrNull() else null
+            // The server's pause wins (set from another phone, or before a reinstall).
+            runCatching { a.alertPrefs(id).optBoolean("paused") }.getOrNull()?.let { session.alertsPaused = it }
             _ui.update { it.copy(alerts = alerts, timeline = timeline, devices = devices, readings = readings,
-                settings = settings, insights = insights, routineToday = routine, careSummary = summary, error = null) }
+                settings = settings, insights = insights, routineToday = routine, careSummary = summary, doses = doses, home = home ?: it.home,
+                alertsPaused = session.alertsPaused, error = null) }
         } catch (e: Exception) {
             Log.w(TAG, "refresh failed", e)
             _ui.update { it.copy(error = e.message) }
@@ -190,7 +270,7 @@ object AppState {
                 })
             }
             "alert" -> {
-                val alert = JSONObject(p.toString()).put("ts", m.optString("ts"))
+                val alert = localise(JSONObject(p.toString()).put("ts", m.optString("ts")))
                 _ui.update {
                     val item = JSONObject().put("type", "alert").put("id", alert.optString("alert_id"))
                         .put("ts", m.optString("ts")).put("kind", p.optString("category")).put("payload", alert)
@@ -211,6 +291,8 @@ object AppState {
                 if (p.optString("kind") == "snapshot") linkSnapshot(p)
             }
             "signal" -> _signals.tryEmit(m)
+            // A doctor or parent changed a medicine: refresh today's doses at once.
+            "notice" -> if (m.optString("kind") == "medicines_changed") refreshCare()
         }
     }
 
@@ -256,13 +338,22 @@ object AppState {
         refreshCare()
     }
 
+    /** Just the home summary (cheap): polled by the home screen and after live events. */
+    suspend fun refreshHome() {
+        val a = api ?: return
+        val id = ui.value.baby?.optString("id") ?: return
+        if (!ui.value.can("view_care_logs")) return
+        runCatching { a.home(id, lang) }.getOrNull()?.let { h -> _ui.update { it.copy(home = h) } }
+    }
+
     suspend fun refreshCare() {
         val a = api ?: return
         val id = ui.value.baby?.optString("id") ?: return
         if (!ui.value.can("view_care_logs")) return
         val routine = runCatching { a.routineToday(id) }.getOrNull() ?: return
         val summary = runCatching { a.careSummary(id) }.getOrNull()
-        _ui.update { it.copy(routineToday = routine, careSummary = summary ?: it.careSummary) }
+        val doses = runCatching { a.dosesToday(id) }.getOrNull()
+        _ui.update { it.copy(routineToday = routine, careSummary = summary ?: it.careSummary, doses = doses ?: it.doses) }
     }
 
     suspend fun saveSettings(s: JSONObject) {

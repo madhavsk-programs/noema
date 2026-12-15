@@ -32,4 +32,24 @@ class Session(context: Context) {
     var largeText: Boolean
         get() = sp.getBoolean("large_text", false)
         set(v) = sp.edit().putBoolean("large_text", v).apply()
+
+    /** Show the emergency medical card on the lock screen. */
+    var lockCard: Boolean
+        get() = sp.getBoolean("lock_card", false)
+        set(v) = sp.edit().putBoolean("lock_card", v).apply()
+
+    /** The app's language chosen in NOEMA (en, hi, ta); null = the phone's language. */
+    var appLanguage: String?
+        get() = sp.getString("app_language", null)
+        set(v) = sp.edit().putString("app_language", v).apply()
+
+    /** Alerts stopped on this phone (no alarms, sounds or read-aloud) until the person starts them again. */
+    var alertsPaused: Boolean
+        get() = sp.getBoolean("alerts_paused", false)
+        set(v) = sp.edit().putBoolean("alerts_paused", v).apply()
+
+    /** Read stories, answers and voice notes with the natural (ElevenLabs) voice when available. */
+    var naturalVoice: Boolean
+        get() = sp.getBoolean("natural_voice", true)
+        set(v) = sp.edit().putBoolean("natural_voice", v).apply()
 }

@@ -67,6 +67,11 @@ data class MonitorState(
     val caregivers: List<String> = emptyList(),
     val enrolling: String? = null,
     val recent: List<String> = emptyList(),
+    /** Latest one-second sound window: how cry-like (0..1) and how loud. */
+    val cryLevel: Float = 0f,
+    val noiseDb: Double = 0.0,
+    val zones: List<app.noema.room.vision.VisionPipeline.Zone> = emptyList(),
+    val babyName: String = "Baby",
 )
 
 /**
@@ -80,6 +85,7 @@ class MonitorService : LifecycleService(), SoundWatcher.Listener, VisionPipeline
     private lateinit var outbox: Outbox
     private lateinit var backend: BackendClient
     private lateinit var sound: SoundWatcher
+    @Volatile private var noisyRoom = false
     private lateinit var vision: VisionPipeline
     private lateinit var live: LiveVideo
     private lateinit var recorder: RewindRecorder
@@ -122,7 +128,7 @@ class MonitorService : LifecycleService(), SoundWatcher.Listener, VisionPipeline
             if (active) sound.pause() else sound.resume()
             _state.update { it.copy(liveViewers = active) }
         }
-        sound = SoundWatcher(this, this).also { it.pcmTap = recorder::onAudio }
+        sound = SoundWatcher(this, this).also { it.pcmTap = recorder::onAudio; it.noisyRoom = noisyRoom }
         vision = VisionPipeline(this, this, this).also {
             it.zones = VisionPipeline.Zone.parse(prefs.zones())
             it.aloneMinutes = prefs.aloneMinutes.toDouble()
@@ -135,7 +141,8 @@ class MonitorService : LifecycleService(), SoundWatcher.Listener, VisionPipeline
         vision.start()
         startLightSensor()
         instance = this
-        _state.update { it.copy(running = true, caregivers = vision.known?.names ?: emptyList()) }
+        _state.update { it.copy(running = true, caregivers = vision.known?.names ?: emptyList(), zones = vision.zones,
+            babyName = prefs.babyName) }
         log("Monitoring started")
 
         lifecycleScope.launch(Dispatchers.Default) { minuteLoop() }
@@ -160,6 +167,7 @@ class MonitorService : LifecycleService(), SoundWatcher.Listener, VisionPipeline
     /** Zones and privacy settings may have changed while this phone was offline. */
     private fun syncFromBackend() {
         val me = backend.deviceMe() ?: return
+        me.optString("baby_name").takeIf { it.isNotBlank() }?.let { n -> prefs.babyName = n; _state.update { it.copy(babyName = n) } }
         me.optJSONArray("zones")?.let { applyZones(it) }
         me.optJSONObject("settings")?.let { applySettings(it) }
     }
@@ -292,6 +300,7 @@ class MonitorService : LifecycleService(), SoundWatcher.Listener, VisionPipeline
     override fun onWindow(seconds: Double, isCry: Boolean, cryScore: Double, decibels: Double) {
         aggregator.addAudio(seconds, isCry, cryScore, decibels)
         if (isCry) vision.sleep.onCry(System.currentTimeMillis())
+        _state.update { it.copy(cryLevel = cryScore.toFloat().coerceIn(0f, 1f), noiseDb = decibels) }
     }
 
     override fun onCryStart(score: Double, pitchHz: Double?) {
@@ -395,12 +404,34 @@ class MonitorService : LifecycleService(), SoundWatcher.Listener, VisionPipeline
         }
     }
 
+    /** Downloads the parent's voice (once per asset) and plays it; falls back to the lullaby if there is none. */
+    private fun playParentVoice(which: String, volume: Double, duration: Double) = Thread {
+        val cached = java.io.File(cacheDir, "parent_voice_$which.audio")
+        val bytes = if (which != "latest" && cached.exists()) cached.readBytes()
+        else BackendClient.fetchVoice(prefs.serverUrl, prefs.deviceToken, which)
+        if (bytes == null) {
+            player.play("lullaby", volume, duration)
+            _state.update { it.copy(playing = "lullaby") }
+            log("No parent voice yet: playing the lullaby")
+            return@Thread
+        }
+        cached.writeBytes(bytes)
+        player.playFile(cached.absolutePath, volume, duration)
+        _state.update { it.copy(playing = "parent_voice") }
+        log("Playing the parent's voice")
+    }.start()
+
     private fun onCommand(p: JSONObject) {
         when (p.optString("action")) {
             "play_sound" -> {
                 val sound = p.optString("sound", "white_noise")
                 val duration = if (p.has("duration_s") && !p.isNull("duration_s")) p.getDouble("duration_s") else 15 * 60.0
-                player.play(sound, p.optDouble("volume", 0.6), duration)
+                val volume = p.optDouble("volume", 0.6)
+                if (sound == "parent_voice") {
+                    playParentVoice(p.optString("asset_id").takeIf { it.isNotBlank() && it != "null" } ?: "latest", volume, duration)
+                    return
+                }
+                player.play(sound, volume, duration)
                 _state.update { it.copy(playing = sound) }
                 log("Playing ${sound.replace('_', ' ')}")
             }
@@ -443,6 +474,7 @@ class MonitorService : LifecycleService(), SoundWatcher.Listener, VisionPipeline
     private fun applyZones(zones: JSONArray) {
         prefs.zonesJson = zones.toString()
         vision.zones = VisionPipeline.Zone.parse(zones)
+        _state.update { it.copy(zones = vision.zones) }
         log("Zones updated (${zones.length()})")
     }
 
@@ -452,6 +484,8 @@ class MonitorService : LifecycleService(), SoundWatcher.Listener, VisionPipeline
         prefs.rewindHours = s.optDouble("rewind_hours", 4.0).toFloat()
         prefs.aloneMinutes = s.optDouble("alone_minutes", 5.0).toFloat()
         vision.aloneMinutes = prefs.aloneMinutes.toDouble()
+        noisyRoom = s.optBoolean("noisy_room", false)
+        if (::sound.isInitialized) sound.noisyRoom = noisyRoom
         uploader.snapshotsEnabled = prefs.snapshots
         uploader.eventClipsEnabled = prefs.eventClips
         recorder.keepHours = prefs.rewindHours.toDouble()
@@ -499,7 +533,7 @@ class MonitorService : LifecycleService(), SoundWatcher.Listener, VisionPipeline
     }
 
     private fun log(line: String) {
-        val stamp = java.time.LocalTime.now().withNano(0).toString()
+        val stamp = java.time.LocalTime.now().format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"))
         _state.update { it.copy(recent = (listOf("$stamp  $line") + it.recent).take(30)) }
     }
 
@@ -525,6 +559,26 @@ class MonitorService : LifecycleService(), SoundWatcher.Listener, VisionPipeline
             val s = instance ?: return
             s.vision.known?.remove(name)
             _state.update { it.copy(caregivers = s.vision.known?.names ?: emptyList()) }
+        }
+
+        /** A command from the room phone's own screen (soothe, night light), handled like one from the family app. */
+        /** Frames the AI has analysed so far (live, for the fps readout). */
+        fun refreshCountersNow() { instance?.refreshCounters() }
+
+        fun framesAnalysed(): Long = instance?.vision?.framesAnalysed?.get() ?: 0
+
+        fun localCommand(p: JSONObject) { instance?.onCommand(p) }
+
+        /** Show the live camera on the room phone's screen (null when the screen is not showing it). */
+        fun attachPreview(provider: androidx.camera.core.Preview.SurfaceProvider?) {
+            instance?.vision?.preview?.surfaceProvider = provider
+        }
+
+        /** Zones drawn on this phone: used at once, saved, and sent to the family. */
+        fun saveZones(zones: JSONArray) {
+            val s = instance ?: return
+            s.applyZones(zones)
+            Thread { s.backend.putZones(zones) }.start()
         }
 
         fun start(context: Context) {

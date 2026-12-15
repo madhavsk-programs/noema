@@ -46,8 +46,9 @@ async def next_nap(session: AsyncSession, baby_id: uuid.UUID, now: datetime) -> 
     if est < now:
         est = now + timedelta(minutes=5)
         basis.append("overdue")
-    # After about 7 pm the next sleep is the night, not a nap.
-    kind = "bedtime" if est.astimezone(zone).hour >= 19 else "nap"
+    # From about 7 pm until 6 am the next sleep is the night, not a nap.
+    hour = est.astimezone(zone).hour
+    kind = "bedtime" if hour >= 19 or hour < 6 else "nap"  # late evening and the small hours are night sleep
     return {"kind": kind, "from": (est - timedelta(minutes=15)).isoformat(), "to": (est + timedelta(minutes=15)).isoformat(),
             "basis": basis}
 

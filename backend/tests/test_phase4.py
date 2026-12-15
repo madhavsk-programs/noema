@@ -186,3 +186,17 @@ def test_not_settling_follow_up(client, history):
     asyncio.run(alerting.tick(st.hub, st.notifier, now=ack_time + timedelta(minutes=5, seconds=30)))
     follow = [x for x in alerts(client, history) if x["category"] == "crying:not_settling"]
     assert len(follow) == 1 and "still crying" in follow[0]["message"]
+
+
+def test_paused_person_gets_no_pushes_until_they_resume(client, family):
+    rohan, _ = family_chain(client, family)
+    b, h = family["baby_id"], family["parent"]["h"]
+    client.put(f"/v1/babies/{b}/me/alerts", headers=h, json={"min_severity": "urgent"})
+    r = client.put(f"/v1/babies/{b}/me/alerts/paused", headers=h, json={"paused": True})
+    assert r.status_code == 200 and r.json()["paused"] and r.json()["min_severity"] == "urgent"  # other settings kept
+    sent = client.app.state.notifier.sent
+    send(client, family, [detection(family, {"kind": "presence", "what": "baby_alone", "confidence": 0.9, "alone_seconds": 300})])
+    assert "tok-priya-00001" not in sent[-1].tokens and "tok-rohan-00001" in sent[-1].tokens  # even emergencies skip her
+    client.put(f"/v1/babies/{b}/me/alerts/paused", headers=h, json={"paused": False})
+    send(client, family, [detection(family, {"kind": "dangerous_sound", "label": "glass_break", "confidence": 0.9})])
+    assert "tok-priya-00001" in sent[-1].tokens
