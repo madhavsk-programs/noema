@@ -78,6 +78,9 @@ import app.noema.family.ui.Orange
 import app.noema.family.ui.OrangeText
 import app.noema.family.ui.Paper
 import app.noema.family.ui.Warn
+import app.noema.family.ui.botavatars.BotAvatarState
+import app.noema.family.ui.botavatars.BotAvatarType
+import app.noema.family.ui.botavatars.NoemaMascot
 import app.noema.family.ui.components.BigButton
 import app.noema.family.ui.components.FamilyPhoto
 import app.noema.family.ui.components.SecondaryButton
@@ -324,7 +327,17 @@ fun MedicinesScreen(onBack: () -> Unit) {
         }
     }
     Column(Modifier.fillMaxSize()) {
-        BackBar(stringResource(R.string.medicines), onBack)
+        BackBar(stringResource(R.string.medicines), onBack) {
+            NoemaMascot(
+                type = BotAvatarType.PILL,
+                messages = listOf(
+                    if (scanning) "Reading the prescription carefully…" else "Scan a prescription or add doses manually.",
+                    "Flagged items wait for your approval before going live.",
+                ),
+                state = if (scanning) BotAvatarState.WORKING else BotAvatarState.DEFAULT,
+                size = 34.dp,
+            )
+        }
         Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (manage) {
                 Text(stringResource(R.string.scan_explain), color = Muted)

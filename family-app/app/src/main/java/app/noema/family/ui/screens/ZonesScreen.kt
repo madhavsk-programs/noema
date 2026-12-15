@@ -54,6 +54,8 @@ import app.noema.family.data.AppState
 import app.noema.family.ui.Danger
 import app.noema.family.ui.Muted
 import app.noema.family.ui.Ok
+import app.noema.family.ui.botavatars.BotAvatarType
+import app.noema.family.ui.botavatars.NoemaMascot
 import app.noema.family.ui.components.BigButton
 import app.noema.family.ui.components.SecondaryButton
 import app.noema.family.ui.components.SectionTitle
@@ -119,7 +121,13 @@ fun ZonesScreen(deviceId: String, title: String, onBack: () -> Unit) {
     }
 
     Column(Modifier.fillMaxSize()) {
-        BackBar(stringResource(R.string.zones_title, title), onBack)
+        BackBar(stringResource(R.string.zones_title, title), onBack) {
+            NoemaMascot(
+                type = BotAvatarType.TRIANGLE,
+                messages = listOf("Tap the photo to mark safe cot or danger edges.", "Or use a quick preset below."),
+                size = 34.dp,
+            )
+        }
         Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(stringResource(R.string.zones_help), style = MaterialTheme.typography.bodyLarge)
             Box(Modifier.fillMaxWidth().aspectRatio(photo?.let { it.width.toFloat() / it.height } ?: (4f / 3f))
@@ -207,7 +215,13 @@ fun MemoriesScreen(onBack: () -> Unit) {
             .sortedByDescending { it.optString("start") }
     }
     Column(Modifier.fillMaxSize()) {
-        BackBar(stringResource(R.string.memories), onBack)
+        BackBar(stringResource(R.string.memories), onBack) {
+            NoemaMascot(
+                type = BotAvatarType.STAR,
+                messages = listOf("Little smiles and moments saved from the nursery.", "Newest memories appear at the top."),
+                size = 34.dp,
+            )
+        }
         val list = memories
         when {
             list == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }

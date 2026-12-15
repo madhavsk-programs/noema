@@ -56,6 +56,9 @@ import app.noema.family.data.Envelopes
 import app.noema.family.ui.Danger
 import app.noema.family.ui.Ink
 import app.noema.family.ui.Orange
+import app.noema.family.ui.botavatars.BotAvatarState
+import app.noema.family.ui.botavatars.BotAvatarType
+import app.noema.family.ui.botavatars.NoemaMascot
 import org.json.JSONObject
 import org.webrtc.AudioTrack
 import org.webrtc.DataChannel
@@ -133,11 +136,26 @@ fun LiveScreen(deviceId: String, title: String, onBack: () -> Unit) {
     LaunchedEffect(Unit) { AppState.signals.collect { session.value?.onSignal(it) } }
 
     Column(Modifier.fillMaxSize().background(Color.Black)) {
+        val isLive = status == context.getString(R.string.live_live)
         TopAppBar(
-            title = { Text(title, color = Color.White) },
+            title = { Text(title, color = Color.White, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
             navigationIcon = {
                 IconButton(onClick = onBack) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back), tint = Color.White)
+                }
+            },
+            actions = {
+                Box(Modifier.padding(end = 10.dp)) {
+                    NoemaMascot(
+                        type = BotAvatarType.DROID,
+                        messages = listOf(
+                            if (isLive) "Direct peer-to-peer stream active." else "Connecting to the room phone…",
+                            "Hold the button below to talk to the room.",
+                        ),
+                        state = if (isLive) BotAvatarState.DEFAULT else BotAvatarState.WORKING,
+                        size = 34.dp,
+                        color = Orange,
+                    )
                 }
             },
             colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Black),

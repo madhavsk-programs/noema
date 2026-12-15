@@ -62,6 +62,9 @@ import app.noema.family.data.AppState
 import app.noema.family.data.Envelopes
 import app.noema.family.ui.Cream
 import app.noema.family.ui.Muted
+import app.noema.family.ui.botavatars.BotAvatarState
+import app.noema.family.ui.botavatars.BotAvatarType
+import app.noema.family.ui.botavatars.NoemaMascot
 import app.noema.family.ui.components.SecondaryButton
 import app.noema.family.ui.components.SectionTitle
 import app.noema.family.ui.components.localTime
@@ -148,8 +151,21 @@ fun RewindScreen(deviceId: String, title: String, onBack: () -> Unit) {
 
     Column(Modifier.fillMaxSize()) {
         TopAppBar(
-            title = { Text(stringResource(R.string.rewind_title, title)) },
+            title = { Text(stringResource(R.string.rewind_title, title), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
             navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back)) } },
+            actions = {
+                Box(Modifier.padding(end = 10.dp)) {
+                    NoemaMascot(
+                        type = BotAvatarType.MECH,
+                        messages = listOf(
+                            if (loading) "Fetching that minute from the room phone…" else "Scrub back to any recent moment.",
+                            "Clips stay local on the room phone until picked.",
+                        ),
+                        state = if (loading) BotAvatarState.WORKING else BotAvatarState.DEFAULT,
+                        size = 34.dp,
+                    )
+                }
+            },
             colors = TopAppBarDefaults.topAppBarColors(containerColor = Cream),
         )
         LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {

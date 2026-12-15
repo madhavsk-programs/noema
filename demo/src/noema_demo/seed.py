@@ -25,9 +25,9 @@ from noema_backend.db import Database
 from noema_backend.ingest import store
 from noema_backend import growth, vaccines
 from noema_backend.models import (
-    Baby, Device, DoseSchedule, Medicine, Membership, MilestoneRecord, Role, RoutineItem, User, VaccineRecord,
+    Baby, Device, DoseSchedule, McpConnection, Medicine, Membership, MilestoneRecord, Role, RoutineItem, User, VaccineRecord,
 )
-from noema_backend.security import hash_password, new_device_token
+from noema_backend.security import hash_password, new_device_token, new_opaque_token
 
 from .generator import DemoConfig, DemoWeek, People, generate_week
 
@@ -145,6 +145,16 @@ async def seed(db: Database, cfg: DemoConfig, reset: bool, out_dir: Path | None 
                       check=[{"level": "ok", "message": "Within the usual range: 10-15 mg per kg, at least 4 hours apart, up to 4 doses a day."}])
         s.add(rx)
         await _other_patients(s, users["dr.mehta@noema.demo"])
+        mcp_slug = new_opaque_token()
+        s.add(McpConnection(
+            user_id=users["priya@noema.demo"].id,
+            baby_id=baby.id,
+            name="NOEMA Internal MCP",
+            scope="all",
+            permission="read_write",
+            access_mode="public",
+            endpoint_slug=mcp_slug,
+        ))
         await s.commit()
 
     summary = _summary(week)
@@ -154,6 +164,8 @@ async def seed(db: Database, cfg: DemoConfig, reset: bool, out_dir: Path | None 
         "baby_id": str(baby.id),
         "room_phone": {"device_id": str(device.id), "device_token": token},
         "kitchen_phone": {"device_id": str(kitchen.id), "device_token": kitchen_token},
+        "mcp_path": f"/mcp/c/{mcp_slug}",
+        "mcp_url_local": f"http://localhost:8000/mcp/c/{mcp_slug}",
     }
     if out_dir is not None:
         out_dir.mkdir(parents=True, exist_ok=True)
@@ -249,6 +261,7 @@ def main(argv: list[str] | None = None) -> None:
     for d in s["per_day"]:
         print(f"  {d['day']}: sleep {d['sleep_hours']} h, crying {d['cry_minutes']} min")
     print(f"Logins and room-phone token: {OUT_DIR / 'demo_credentials.json'}")
+    print(f"MCP link (local): {result['credentials']['mcp_url_local']}")
     print(f"Envelopes for the Reasoner dataset: {OUT_DIR / 'demo_week.jsonl'}")
 
 

@@ -79,9 +79,12 @@ import app.noema.family.ui.Navigator
 import app.noema.family.ui.Ok
 import app.noema.family.ui.Orange
 import app.noema.family.ui.OrangeText
+import app.noema.family.ui.CalmGreen
 import app.noema.family.ui.Paper
 import app.noema.family.ui.Screen
 import app.noema.family.ui.Warn
+import app.noema.family.ui.botavatars.BotAvatarType
+import app.noema.family.ui.botavatars.NoemaMascot
 import app.noema.family.ui.components.BigButton
 import app.noema.family.ui.components.FamilyPhoto
 import app.noema.family.ui.components.SecondaryButton
@@ -109,10 +112,22 @@ fun HealthScreen(nav: Navigator, onBack: (() -> Unit)?) {
         runCatching { AppState.logCare(p); AppState.refresh() }.onSuccess { done = context.getString(R.string.logged, label) }
         sheet = null
     }
+    val healthMascot: @Composable () -> Unit = {
+        NoemaMascot(
+            type = BotAvatarType.PILL,
+            messages = listOf("Medicines, vaccines, growth, and records in one spot.", "Tap any tile to log or review."),
+            size = 34.dp,
+            color = CalmGreen,
+        )
+    }
     Column(Modifier.fillMaxSize()) {
-        if (onBack != null) BackBar(stringResource(R.string.health), onBack)
+        if (onBack != null) BackBar(stringResource(R.string.health), onBack, mascot = healthMascot)
         Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            HubButton(stringResource(R.string.medicines), Icons.Filled.Medication) { nav.go(Screen.Medicines) }
+            HubButton(
+                label = stringResource(R.string.medicines),
+                icon = Icons.Filled.Medication,
+                trailing = if (onBack == null) healthMascot else null,
+            ) { nav.go(Screen.Medicines) }
             DosesCard(ui)
             SectionTitle(stringResource(R.string.log_health))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -195,12 +210,13 @@ private fun HubTile(label: String, icon: ImageVector, modifier: Modifier, onClic
 }
 
 @Composable
-private fun HubButton(label: String, icon: ImageVector, onClick: () -> Unit) {
+private fun HubButton(label: String, icon: ImageVector, trailing: (@Composable () -> Unit)? = null, onClick: () -> Unit) {
     Card(onClick = onClick, colors = CardDefaults.cardColors(containerColor = Paper), modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp)) {
         Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(icon, null, tint = OrangeText, modifier = Modifier.size(32.dp))
             Spacer(Modifier.width(12.dp))
-            Text(label, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text(label, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            trailing?.invoke()
         }
     }
 }
@@ -281,7 +297,13 @@ fun VaccinesScreen(onBack: () -> Unit) {
     suspend fun reload() { data = runCatching { AppState.api!!.vaccines(ui.babyId) }.getOrNull() }
     LaunchedEffect(Unit) { reload() }
     Column(Modifier.fillMaxSize()) {
-        BackBar(stringResource(R.string.vaccines), onBack)
+        BackBar(stringResource(R.string.vaccines), onBack) {
+            NoemaMascot(
+                type = BotAvatarType.DROP,
+                messages = listOf("Tap any vaccine to mark it given or attach a photo.", "Upcoming visits stay sorted by age."),
+                size = 34.dp,
+            )
+        }
         val d = data
         if (d == null) { CircularProgressIndicator(Modifier.padding(24.dp)); return@Column }
         Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -371,7 +393,14 @@ fun GrowthScreen(onBack: () -> Unit) {
     suspend fun reload() { data = runCatching { AppState.api!!.growth(ui.babyId) }.getOrNull() }
     LaunchedEffect(Unit) { reload() }
     Column(Modifier.fillMaxSize()) {
-        BackBar(stringResource(R.string.growth), onBack)
+        BackBar(stringResource(R.string.growth), onBack) {
+            NoemaMascot(
+                type = BotAvatarType.PEBBLE,
+                messages = listOf("WHO percentiles update with every check-in.", "Switch between weight, length, and head size."),
+                size = 34.dp,
+                color = Orange,
+            )
+        }
         val d = data
         if (d == null) { CircularProgressIndicator(Modifier.padding(24.dp)); return@Column }
         Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -479,7 +508,13 @@ fun MilestonesScreen(onBack: () -> Unit) {
     suspend fun reload() { data = runCatching { AppState.api!!.milestones(ui.babyId) }.getOrNull() }
     LaunchedEffect(Unit) { reload() }
     Column(Modifier.fillMaxSize()) {
-        BackBar(stringResource(R.string.milestones), onBack)
+        BackBar(stringResource(R.string.milestones), onBack) {
+            NoemaMascot(
+                type = BotAvatarType.STAR,
+                messages = listOf("Every baby grows at their own pace.", "Check off milestones as you spot them."),
+                size = 34.dp,
+            )
+        }
         val d = data
         if (d == null) { CircularProgressIndicator(Modifier.padding(24.dp)); return@Column }
         Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -546,7 +581,14 @@ fun EmergencyCardScreen(onBack: () -> Unit) {
     LaunchedEffect(Unit) { reload() }
     fun dial(number: String) = context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + number.filter { it.isDigit() || it == '+' })))
     Column(Modifier.fillMaxSize()) {
-        BackBar(stringResource(R.string.emergency_card), onBack)
+        BackBar(stringResource(R.string.emergency_card), onBack) {
+            NoemaMascot(
+                type = BotAvatarType.SQUARE,
+                messages = listOf("Key medical details ready for anyone helping.", "Toggle lock-screen copy for instant access."),
+                size = 34.dp,
+                paused = true,
+            )
+        }
         val c = card
         if (c == null) { CircularProgressIndicator(Modifier.padding(24.dp)); return@Column }
         Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {

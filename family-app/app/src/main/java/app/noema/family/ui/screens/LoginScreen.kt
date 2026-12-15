@@ -34,9 +34,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.noema.family.R
 import app.noema.family.data.AppState
+import androidx.compose.foundation.layout.Row
+import androidx.compose.ui.Alignment
 import app.noema.family.ui.Danger
 import app.noema.family.ui.Muted
+import app.noema.family.ui.Orange
 import app.noema.family.ui.OrangeText
+import app.noema.family.ui.botavatars.BotAvatarFace
+import app.noema.family.ui.botavatars.BotAvatarState
+import app.noema.family.ui.botavatars.BotAvatarType
+import app.noema.family.ui.botavatars.NoemaMascot
 import app.noema.family.ui.components.BigButton
 import kotlinx.coroutines.launch
 
@@ -64,7 +71,21 @@ fun LoginScreen() {
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Spacer(Modifier.height(32.dp))
-        Text("NOEMA", fontSize = 44.sp, fontWeight = FontWeight.ExtraBold, color = OrangeText)
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            NoemaMascot(
+                type = BotAvatarType.CLOVER,
+                messages = listOf("Hi! Sign in to check on the nursery.", "Keeping a gentle eye on every nap."),
+                state = if (busy) BotAvatarState.WORKING else BotAvatarState.DEFAULT,
+                size = 60.dp,
+                color = Orange,
+                face = BotAvatarFace.MOUTH,
+                popupBelow = true,
+            )
+            Text("NOEMA", fontSize = 44.sp, fontWeight = FontWeight.ExtraBold, color = OrangeText)
+        }
         Text(stringResource(R.string.tagline), style = MaterialTheme.typography.titleMedium, color = Muted)
         Spacer(Modifier.height(16.dp))
         OutlinedTextField(server, { server = it }, label = { Text(stringResource(R.string.server)) },

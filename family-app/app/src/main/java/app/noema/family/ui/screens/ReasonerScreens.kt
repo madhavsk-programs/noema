@@ -77,6 +77,10 @@ import app.noema.family.ui.Muted
 import app.noema.family.ui.Ok
 import app.noema.family.ui.Orange
 import app.noema.family.ui.Paper
+import app.noema.family.ui.botavatars.BotAvatarFace
+import app.noema.family.ui.botavatars.BotAvatarState
+import app.noema.family.ui.botavatars.BotAvatarType
+import app.noema.family.ui.botavatars.NoemaMascot
 import app.noema.family.ui.components.BigButton
 import app.noema.family.ui.components.SecondaryButton
 import app.noema.family.ui.components.SectionTitle
@@ -103,7 +107,22 @@ fun StoryCard() {
     }
     Card(colors = CardDefaults.cardColors(containerColor = Paper), modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(stringResource(R.string.story_title, ui.babyName), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    stringResource(R.string.story_title, ui.babyName),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                NoemaMascot(
+                    type = BotAvatarType.FLOWER,
+                    messages = listOf("Today's chapter, distilled from the nursery.", "Tap Read aloud to listen hands-free."),
+                    state = if (loading) BotAvatarState.WORKING else BotAvatarState.DEFAULT,
+                    size = 34.dp,
+                )
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(!yesterday, { yesterday = false }, { Text(stringResource(R.string.today_so_far)) }, Modifier.heightIn(min = 48.dp))
                 FilterChip(yesterday, { yesterday = true }, { Text(stringResource(R.string.yesterday)) }, Modifier.heightIn(min = 48.dp))
@@ -163,7 +182,19 @@ fun AskScreen(onBack: () -> Unit) {
         }
     }
     Column(Modifier.fillMaxSize()) {
-        BackBar(stringResource(R.string.ask_noema), onBack)
+        BackBar(stringResource(R.string.ask_noema), onBack) {
+            NoemaMascot(
+                type = BotAvatarType.CLOVER,
+                messages = listOf(
+                    if (busy) "Looking through ${ui.babyName}'s records…" else "Ask me anything about ${ui.babyName}'s day.",
+                    "Every answer comes straight from logged care and room sensors.",
+                ),
+                state = if (busy) BotAvatarState.WORKING else BotAvatarState.DEFAULT,
+                size = 34.dp,
+                color = Orange,
+                face = BotAvatarFace.MOUTH,
+            )
+        }
         LazyColumn(Modifier.weight(1f).padding(horizontal = 16.dp), state = list) {
             // Suggestions only until the first question; then the conversation has the screen.
             if (chat.isEmpty()) item {
@@ -255,7 +286,17 @@ fun VoiceNotesScreen(onBack: () -> Unit) {
     suspend fun reload() { notes = runCatching { AppState.api!!.voiceNotes(ui.babyId, AppState.lang) }.getOrDefault(emptyList()) }
     LaunchedEffect(Unit) { while (true) { reload(); delay(20_000) } }
     Column(Modifier.fillMaxSize()) {
-        BackBar(stringResource(R.string.voice_notes), onBack)
+        BackBar(stringResource(R.string.voice_notes), onBack) {
+            NoemaMascot(
+                type = BotAvatarType.CLOUD,
+                messages = listOf(
+                    if (sending) "Translating and sending your note…" else "Speak in your language—family hears it in theirs.",
+                    "Tap Play original anytime for the raw recording.",
+                ),
+                state = if (sending) BotAvatarState.WORKING else BotAvatarState.DEFAULT,
+                size = 34.dp,
+            )
+        }
         Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(stringResource(R.string.voice_notes_hint), color = Muted)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -328,7 +369,17 @@ fun ParentVoiceScreen(onBack: () -> Unit) {
         message = if (ok) "sent" else "!"
     }
     Column(Modifier.fillMaxSize()) {
-        BackBar(stringResource(R.string.your_voice), onBack)
+        BackBar(stringResource(R.string.your_voice), onBack) {
+            NoemaMascot(
+                type = BotAvatarType.CAT,
+                messages = listOf(
+                    if (busy) "Preparing your soothing audio…" else "A familiar voice settles baby fastest.",
+                    "Record once and play softly from the room phone.",
+                ),
+                state = if (busy) BotAvatarState.WORKING else BotAvatarState.DEFAULT,
+                size = 34.dp,
+            )
+        }
         Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(stringResource(R.string.your_voice_hint), style = MaterialTheme.typography.bodyLarge)
             RecordButton(stringResource(R.string.record_soothing)) { audio ->

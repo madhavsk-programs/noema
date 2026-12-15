@@ -85,6 +85,8 @@ import app.noema.family.ui.Ok
 import app.noema.family.ui.Orange
 import app.noema.family.ui.OrangeText
 import app.noema.family.ui.Paper
+import app.noema.family.ui.botavatars.BotAvatarType
+import app.noema.family.ui.botavatars.NoemaMascot
 import app.noema.family.ui.components.AlertCard
 import app.noema.family.ui.components.BigButton
 import app.noema.family.ui.components.SecondaryButton
@@ -443,7 +445,13 @@ fun RoutineScreen(onBack: () -> Unit) {
     val kinds = listOf("feed" to R.string.tile_feed, "diaper" to R.string.tile_diaper, "nap" to R.string.tile_sleep,
         "medicine" to R.string.tile_medicine, "bath" to R.string.tile_bath, "play" to R.string.tile_play)
     Column(Modifier.fillMaxSize()) {
-        BackBar(stringResource(R.string.routine), onBack)
+        BackBar(stringResource(R.string.routine), onBack) {
+            NoemaMascot(
+                type = BotAvatarType.HEXAGON,
+                messages = listOf("Steady rhythms make naps and feeds smoother.", "Caregivers see due steps right on their home screen."),
+                size = 34.dp,
+            )
+        }
         Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(stringResource(R.string.routine_help), style = MaterialTheme.typography.bodyLarge)
             items.forEach { r ->
@@ -493,7 +501,13 @@ fun CareInsightsScreen(onBack: () -> Unit) {
     var data by remember { mutableStateOf<JSONObject?>(null) }
     LaunchedEffect(Unit) { data = runCatching { AppState.api!!.caregiverInsights(ui.babyId) }.getOrNull() }
     Column(Modifier.fillMaxSize()) {
-        BackBar(stringResource(R.string.caregiver_insights), onBack)
+        BackBar(stringResource(R.string.caregiver_insights), onBack) {
+            NoemaMascot(
+                type = BotAvatarType.BLOB,
+                messages = listOf("A clear look at care logs and response times.", "Helps the whole family stay in sync."),
+                size = 34.dp,
+            )
+        }
         val d = data ?: return@Column
         Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(stringResource(R.string.unattended_crying, d.optDouble("unattended_crying_min").toInt(), d.optInt("days")),

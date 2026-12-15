@@ -46,6 +46,9 @@ import app.noema.family.R
 import app.noema.family.data.AppState
 import app.noema.family.ui.Cream
 import app.noema.family.ui.Danger
+import app.noema.family.ui.Orange
+import app.noema.family.ui.botavatars.BotAvatarType
+import app.noema.family.ui.botavatars.NoemaMascot
 import app.noema.family.ui.components.BigButton
 import app.noema.family.ui.components.SecondaryButton
 import com.google.zxing.BarcodeFormat
@@ -55,9 +58,16 @@ import java.net.URLEncoder
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun BackBar(title: String, onBack: () -> Unit) = TopAppBar(
-    title = { Text(title) },
+fun BackBar(
+    title: String,
+    onBack: () -> Unit,
+    mascot: (@Composable () -> Unit)? = null,
+) = TopAppBar(
+    title = { Text(title, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
     navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back)) } },
+    actions = {
+        mascot?.let { Box(Modifier.padding(end = 10.dp)) { it() } }
+    },
     colors = TopAppBarDefaults.topAppBarColors(containerColor = Cream),
 )
 
@@ -65,7 +75,13 @@ fun BackBar(title: String, onBack: () -> Unit) = TopAppBar(
 @Composable
 fun ClipScreen(clipId: String, onBack: () -> Unit) {
     Column(Modifier.fillMaxSize()) {
-        BackBar(stringResource(R.string.watch_clip), onBack)
+        BackBar(stringResource(R.string.watch_clip), onBack) {
+            NoemaMascot(
+                type = BotAvatarType.GHOST,
+                messages = listOf("Captured from a room alert.", "Tap the video to pause or scrub."),
+                size = 34.dp,
+            )
+        }
         Box(Modifier.fillMaxWidth().aspectRatio(4f / 3f).background(Color.Black)) {
             ClipPlayer(JSONObject().put("clip_id", clipId), 0)
         }
@@ -89,7 +105,14 @@ fun PairScreen(onBack: () -> Unit) {
     val qr = remember(payload) { payload?.let { qrBitmap(it) } }
 
     Column(Modifier.fillMaxSize()) {
-        BackBar(stringResource(R.string.add_room_phone), onBack)
+        BackBar(stringResource(R.string.add_room_phone), onBack) {
+            NoemaMascot(
+                type = BotAvatarType.DROID,
+                messages = listOf("Scan with the nursery phone to pair.", "Each pairing code stays valid for 10 min."),
+                size = 34.dp,
+                color = Orange,
+            )
+        }
         Column(Modifier.verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Text(stringResource(R.string.pair_steps), style = MaterialTheme.typography.bodyLarge)
             qr?.let {

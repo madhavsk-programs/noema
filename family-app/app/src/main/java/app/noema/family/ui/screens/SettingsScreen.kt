@@ -40,6 +40,8 @@ import app.noema.family.R
 import app.noema.family.data.AppState
 import app.noema.family.ui.Muted
 import app.noema.family.ui.Paper
+import app.noema.family.ui.botavatars.BotAvatarType
+import app.noema.family.ui.botavatars.NoemaMascot
 import app.noema.family.ui.components.SecondaryButton
 import app.noema.family.ui.components.SectionTitle
 import kotlinx.coroutines.launch
@@ -71,7 +73,13 @@ fun SettingsScreen(onBack: () -> Unit, onLargeText: (Boolean) -> Unit) {
     }
 
     Column(Modifier.fillMaxSize()) {
-        BackBar(stringResource(R.string.settings), onBack)
+        BackBar(stringResource(R.string.settings), onBack) {
+            NoemaMascot(
+                type = BotAvatarType.HEXAGON,
+                messages = listOf("Tune alerts, privacy, and soothe rules here.", "Quiet hours keep late nights calm."),
+                size = 34.dp,
+            )
+        }
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
             // ---------------- accessibility
             SectionTitle(stringResource(R.string.accessibility))

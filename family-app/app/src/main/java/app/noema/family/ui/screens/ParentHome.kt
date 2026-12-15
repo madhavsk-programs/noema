@@ -86,8 +86,12 @@ import app.noema.family.ui.Navigator
 import app.noema.family.ui.Ok
 import app.noema.family.ui.Orange
 import app.noema.family.ui.Screen
+import app.noema.family.ui.SleepIndigo
+import app.noema.family.ui.botavatars.BotAvatarFace
+import app.noema.family.ui.botavatars.BotAvatarState
+import app.noema.family.ui.botavatars.BotAvatarType
+import app.noema.family.ui.botavatars.NoemaMascot
 import app.noema.family.ui.components.AlertCard
-import app.noema.family.ui.components.MorphingShape
 import app.noema.family.ui.components.RingColors
 import app.noema.family.ui.components.Snapshot
 import app.noema.family.ui.components.StatRing
@@ -181,12 +185,36 @@ internal fun StateAndHeadline(home: JSONObject?, onAsk: (() -> Unit)? = null) {
     val st = home?.optJSONObject("state")?.optString("state") ?: "unknown"
     val look = stateLook(st)
     val since = home?.optJSONObject("state")?.optString("since")?.takeIf { it.isNotBlank() && it != "null" }
+    val headline = home?.optString("headline")?.takeIf { it.isNotBlank() }
+    val (mascotType, mascotState, mascotColor) = when (st) {
+        "asleep" -> Triple(BotAvatarType.CLOUD, BotAvatarState.SLEEPING, SleepIndigo)
+        "crying" -> Triple(BotAvatarType.PUDDLE, BotAvatarState.WORKING, Color(0xFFD95E38))
+        "awake", "stirring" -> Triple(BotAvatarType.CLOVER, BotAvatarState.DEFAULT, Orange)
+        else -> Triple(BotAvatarType.PEBBLE, BotAvatarState.DEFAULT, Color(0xFFCBBBA8))
+    }
+    val quips = remember(st, headline, since) {
+        buildList {
+            headline?.let { add(it) }
+            when (st) {
+                "asleep" -> add("Shh… peaceful sleep in the nursery.")
+                "crying" -> add("Sounds like baby could use some comfort.")
+                "awake", "stirring" -> add("Wide awake and taking in the room.")
+                else -> add("Waiting for a clear view from the room phone.")
+            }
+            since?.let { add("In this state since ${localTime(it)}.") }
+        }
+    }
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.semantics(mergeDescendants = true) {
         liveRegion = LiveRegionMode.Polite }) {
-        MorphingShape(look.polygon, look.container, Modifier.size(104.dp)) {
-            Icon(when (st) { "asleep" -> Icons.Filled.Bedtime; "awake", "stirring" -> Icons.Filled.WbSunny; else -> Icons.Filled.ChildCare },
-                null, tint = look.color, modifier = Modifier.size(44.dp))
-        }
+        NoemaMascot(
+            type = mascotType,
+            messages = quips,
+            state = mascotState,
+            size = 86.dp,
+            color = mascotColor,
+            face = BotAvatarFace.MOUTH,
+            popupBelow = true,
+        )
         Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f)) {
             AnimatedContent(st, label = "state") { s ->
