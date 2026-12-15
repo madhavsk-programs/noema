@@ -28,7 +28,7 @@ class BabyTracker(private val lostAfterMs: Long = 10_000, private val confirmMs:
      * A track counts as the baby only after it has been seen steadily for 20 s: a parent walking past the
      * camera (with no doll or teddy in view, people are candidates too) must not become "the baby".
      */
-    val confirmed: Boolean get() = box != null && hits >= minOf(8L, 1 + confirmMs / 500).toInt() && lastSeenMs - firstSeenMs >= confirmMs
+    val confirmed: Boolean get() = box != null && hits >= (if (confirmMs < CONFIRM_MS) 3 else 8) && lastSeenMs - firstSeenMs >= confirmMs
 
     fun isLost(nowMs: Long) = box == null || nowMs - lastSeenMs > lostAfterMs
 

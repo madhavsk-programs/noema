@@ -571,8 +571,19 @@ class MonitorService : LifecycleService(), SoundWatcher.Listener, VisionPipeline
 
         /** Show the live camera on the room phone's screen (null when the screen is not showing it). */
         fun attachPreview(provider: androidx.camera.core.Preview.SurfaceProvider?) {
+            previewOwner = provider
             instance?.vision?.preview?.surfaceProvider = provider
         }
+
+        /** Stop showing the camera, but only if [provider] is still the one showing it: when the screen is
+         * recreated, the new screen attaches before the old one is disposed (that left the preview black). */
+        fun detachPreview(provider: androidx.camera.core.Preview.SurfaceProvider) {
+            if (previewOwner !== provider) return
+            previewOwner = null
+            instance?.vision?.preview?.surfaceProvider = null
+        }
+
+        @Volatile private var previewOwner: androidx.camera.core.Preview.SurfaceProvider? = null
 
         /** Zones drawn on this phone: used at once, saved, and sent to the family. */
         fun saveZones(zones: JSONArray) {

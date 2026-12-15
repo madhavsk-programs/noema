@@ -245,8 +245,9 @@ private fun CameraPreview(running: Boolean) {
     )
     // (Re)attach whenever the monitor (re)starts; detach when this screen goes away.
     DisposableEffect(running, view) {
-        view?.let { MonitorService.attachPreview(it.surfaceProvider) }
-        onDispose { MonitorService.attachPreview(null) }
+        val provider = view?.surfaceProvider
+        provider?.let { MonitorService.attachPreview(it) }
+        onDispose { provider?.let { MonitorService.detachPreview(it) } }
     }
 }
 
