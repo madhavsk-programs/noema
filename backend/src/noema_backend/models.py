@@ -385,3 +385,33 @@ class VoiceNote(Base):
     spoken_lang: Mapped[str | None] = mapped_column(String(5))
     translations: Mapped[dict] = mapped_column(JSON, default=dict)  # lang -> {text, audio_id}
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+
+class McpConnection(Base):
+    """Account-bound Remote MCP connection (Public slug, Static Bearer Token, or Scoped OAuth)."""
+
+    __tablename__ = "mcp_connections"
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    baby_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("babies.id", ondelete="CASCADE"), nullable=True, index=True)
+    name: Mapped[str] = mapped_column(String(120))
+    scope: Mapped[str] = mapped_column(String(30), default="all")  # all | summary_only | health_only | care_only
+    permission: Mapped[str] = mapped_column(String(20), default="read_only")  # read_only | read_write
+    access_mode: Mapped[str] = mapped_column(String(20), default="token")  # public | token | oauth
+    endpoint_slug: Mapped[str] = mapped_column(String(80), unique=True, index=True)
+    token_prefix: Mapped[str] = mapped_column(String(24), default="")
+    secret_hash: Mapped[str] = mapped_column(String(64), default="")
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+    revoked_at: Mapped[datetime | None] = mapped_column(nullable=True)
+
+
+class McpRefreshSession(Base):
+    """Persisted OAuth 2.0 refresh token session for Remote MCP clients."""
+
+    __tablename__ = "mcp_refresh_sessions"
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    scope: Mapped[str] = mapped_column(String(120), default="noema:read noema:write")
+    expires_at: Mapped[datetime]
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)

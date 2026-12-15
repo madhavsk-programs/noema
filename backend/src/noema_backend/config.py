@@ -7,8 +7,11 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="NOEMA_", env_file=".env", extra="ignore")
 
     database_url: str = "sqlite+aiosqlite:///./noema.db"
+    public_url: str | None = None  # optional override for tunnels / reverse proxies (e.g. https://noema.example.com)
     jwt_secret: str = "dev-only-change-me-noema-local-secret-0001"
     jwt_days: int = 30
+    mcp_access_ttl_seconds: int = 3600
+    mcp_refresh_days: int = 30
     pairing_code_minutes: int = 10
     fcm_credentials: str | None = None
     timezone: str = "Asia/Kolkata"

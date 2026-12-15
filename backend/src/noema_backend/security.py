@@ -48,6 +48,42 @@ def decode_user_token(token: str) -> uuid.UUID | None:
     return uuid.UUID(payload["sub"])
 
 
+def create_mcp_access_token(user_id: uuid.UUID, email: str, ttl_seconds: int | None = None) -> str:
+    s = get_settings()
+    now = datetime.now(timezone.utc)
+    ttl = ttl_seconds if ttl_seconds is not None else s.mcp_access_ttl_seconds
+    payload = {
+        "sub": str(user_id),
+        "email": email,
+        "iat": now,
+        "exp": now + timedelta(seconds=ttl),
+        "typ": "mcp_access",
+    }
+    return jwt.encode(payload, s.jwt_secret, algorithm="HS256")
+
+
+def decode_mcp_token(token: str) -> uuid.UUID | None:
+    """Accepts either an OAuth MCP access token or a standard NOEMA user JWT."""
+    try:
+        payload = jwt.decode(token, get_settings().jwt_secret, algorithms=["HS256"])
+    except jwt.PyJWTError:
+        return None
+    if payload.get("typ") not in ("mcp_access", "user"):
+        return None
+    try:
+        return uuid.UUID(payload["sub"])
+    except (KeyError, ValueError):
+        return None
+
+
+def new_opaque_token() -> str:
+    return secrets.token_urlsafe(32)
+
+
+def sha256_hex(value: str) -> str:
+    return hashlib.sha256(value.encode()).hexdigest()
+
+
 def new_device_token() -> tuple[str, str]:
     """Returns (token for the room phone, hash to store)."""
     token = "dev_" + secrets.token_urlsafe(32)

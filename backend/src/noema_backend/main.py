@@ -15,7 +15,7 @@ from .config import get_settings
 from .db import get_database
 from .hub import Hub
 from .notify import build_notifier
-from . import alerting, doctor, home, stage, growth, health, insights, medicines, reasoning, routine, scan, vaccines, voice
+from . import alerting, doctor, home, stage, growth, health, insights, mcp, mcp_connections, mcp_oauth, medicines, reasoning, routine, scan, vaccines, voice
 from .routers import auth, babies, data, media, rtc, ws
 
 
@@ -43,10 +43,12 @@ def create_app() -> FastAPI:
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
+        expose_headers=["Mcp-Session-Id"],
     )
     for r in (auth.router, babies.router, data.router, media.router, rtc.router, ws.router, insights.router, alerting.router, routine.router,
               health.router, medicines.router, scan.router, vaccines.router, growth.router, reasoning.router, voice.router,
-              doctor.router, doctor.public, stage.router, home.router):
+              doctor.router, doctor.public, stage.router, home.router,
+              mcp_oauth.router, mcp_connections.router, mcp.router):
         app.include_router(r)
 
     # The doctor dashboard (doctor-web/): plain HTML + JavaScript, served at /doctor.
