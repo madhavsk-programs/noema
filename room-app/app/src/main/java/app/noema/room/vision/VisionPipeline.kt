@@ -134,6 +134,7 @@ class VisionPipeline(
     @Volatile var breathingRpm: Double? = null
         private set
     private var babyBox: RectF? = null
+    private var lastDetLog = 0L
     private var lastFaceAt = 0L
     private var lastBabyFaceAt = 0L
     private var lastSmileAt = 0L
@@ -324,6 +325,11 @@ class VisionPipeline(
         val persons = ArrayList<Pair<RectF, Float>>()
         val dolls = ArrayList<Pair<RectF, Float>>()
         val hazards = ArrayList<Triple<String, RectF, Float>>()
+        if (now - lastDetLog > 2_000) {  // what the detector sees (adb logcat -s NoemaVision), to tune the plush
+            lastDetLog = now
+            Log.i(TAG, "seen: " + result.detections().joinToString { d -> d.categories().joinToString("/") {
+                "${it.categoryName()}:${"%.2f".format(it.score())}" } + "@" + norm(d.boundingBox()).let { b -> "%.2f,%.2f,%.2f,%.2f".format(b.left, b.top, b.right, b.bottom) } })
+        }
         for (d in result.detections()) {
             val cat = d.categories().firstOrNull() ?: continue
             when (cat.categoryName()) {
