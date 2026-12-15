@@ -286,6 +286,8 @@ object AppState {
                 _alerts.tryEmit(alert)
             }
             "alert_update" -> _ui.update {
+                // Someone else is with the baby (or the alert is over): stop this phone's alarm too.
+                if (p.optString("action") in setOf("with_baby", "dismissed", "resolved")) app.noema.family.push.Push.silence(p.optString("alert_id"))
                 val status = mapOf("with_baby" to "acknowledged", "dismissed" to "resolved", "resolved" to "resolved",
                     "escalated" to "escalated")[p.optString("action")]
                 if (status == null) it else it.copy(alerts = it.alerts.map { a ->
@@ -325,6 +327,7 @@ object AppState {
     fun feedback(alertId: String, useful: Boolean) = acknowledge(alertId, if (useful) "feedback_useful" else "feedback_not_useful")
 
     fun acknowledge(alertId: String, action: String = "with_baby") = scope.launch {
+        app.noema.family.push.Push.silence(alertId)  // stop the alarm first, before any network round trip
         // The alarm screen can open before the app has loaded the baby: fall back to the saved one.
         val id = ui.value.baby?.optString("id")?.ifBlank { null } ?: session.babyId ?: return@launch
         val e = Envelopes.alertUpdate(id, alertId, action)

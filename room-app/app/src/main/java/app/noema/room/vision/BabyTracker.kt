@@ -12,7 +12,8 @@ import kotlin.math.min
  * This stops brief detector misses (a blanket, a turn, a hand in front) from looking like
  * the baby disappeared.
  */
-class BabyTracker(private val lostAfterMs: Long = 10_000, private val confirmMs: Long = CONFIRM_MS) {
+class BabyTracker(private val lostAfterMs: Long = 10_000, private val confirmMs: Long = CONFIRM_MS,
+                  private val reacquireMs: Long = 2_000) {
 
     data class Candidate(val box: RectF, val score: Float)
 
@@ -40,7 +41,7 @@ class BabyTracker(private val lostAfterMs: Long = 10_000, private val confirmMs:
         } else {
             high.filter { iou(it.box, current) > 0.2f }.maxByOrNull { iou(it.box, current) }
                 ?: low.filter { iou(it.box, current) > 0.4f }.maxByOrNull { iou(it.box, current) }
-                ?: if (nowMs - lastSeenMs > 2_000) high.firstOrNull() else null // re-acquire
+                ?: if (nowMs - lastSeenMs > reacquireMs) high.firstOrNull() else null // re-acquire
         }
         if (match != null) {
             if (current == null) firstSeenMs = nowMs

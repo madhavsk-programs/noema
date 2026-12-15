@@ -75,6 +75,16 @@ object Push {
         scope.launch { runCatching { api.registerPushToken(token) }.onFailure { Log.w(TAG, "token upload failed", it) } }
     }
 
+    /** Silence an alert at once: someone is with the baby. Cancelling the notification stops its alarm sound
+     * (it kept ringing for seconds after "I'm with the baby"). Alarm-channel notifications from a push the system
+     * showed while the app was closed are cancelled too, since their ids are not ours. */
+    fun silence(alertId: String) {
+        if (!::app.isInitialized) return
+        val nm = app.getSystemService(NotificationManager::class.java)
+        runCatching { nm.cancel(alertId.hashCode()) }
+        runCatching { nm.activeNotifications.filter { it.notification.channelId == CHANNEL_URGENT }.forEach { nm.cancel(it.tag, it.id) } }
+    }
+
     /** Shows an alert as a system notification (used while the app is open, and for data messages). */
     fun show(context: Context, id: String, title: String, body: String, severity: String) {
         val urgent = severity == "urgent" || severity == "emergency"

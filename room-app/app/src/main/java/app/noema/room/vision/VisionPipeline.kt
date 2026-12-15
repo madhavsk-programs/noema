@@ -124,7 +124,7 @@ class VisionPipeline(
     // ---- Phase 3 perception
     // The demo baby is a plush toy: only a toy is ever "the baby" (people are always adults), it locks on in
     // 3 s instead of 20, and it stays locked through 20 s of missed detections (a hand passing in front).
-    private val tracker = if (BABY_IS_TOY) BabyTracker(lostAfterMs = 20_000, confirmMs = 3_000) else BabyTracker()
+    private val tracker = if (BABY_IS_TOY) BabyTracker(lostAfterMs = 8_000, confirmMs = 3_000, reacquireMs = 1_000) else BabyTracker()
     private var faces: FaceAnalyzer? = null
     var known: KnownPeople? = null
         private set
@@ -373,13 +373,12 @@ class VisionPipeline(
         // The plush is often read as a small "person". With a cot zone drawn, a small person-shaped thing inside it
         // is the plush; and once a toy reading has started the track, a person box on the same spot keeps it going.
         fun inCot(r: RectF) = cotZones.any { it.contains(r.centerX().toDouble(), r.centerY().toDouble()) }
-        // With a cot zone, only what is inside it can be the baby (a toy elsewhere, or a person, never is).
-        val plushAsPerson: (RectF) -> Boolean = { r -> BABY_IS_TOY && cotZones.isNotEmpty() && inCot(r) && area(r) < 0.15f }
-        val toys = if (BABY_IS_TOY && cotZones.isNotEmpty()) dolls.filter { inCot(it.first) } else dolls
-        val high = toys.filter { it.second >= toyFloor }.sortedByDescending { area(it.first) } +
-            (if (BABY_IS_TOY) persons.filter { it.second >= 0.25f && cotZones.isNotEmpty() && inCot(it.first) && area(it.first) < 0.15f }
-             else persons.filter { it.second >= 0.4f && babyLike(it.first) }.sortedBy { area(it.first) })
-        val low = (toys + (if (BABY_IS_TOY) persons.filter { plushAsPerson(it.first) } else persons)).filter { it.second < toyFloor }
+        // The demo baby is the plush: a person is never the baby (people behind the cot were taken for it).
+        // Toys in the cot come first, so the plush is picked up there; it is still followed when it leaves the cot.
+        val high = dolls.filter { it.second >= toyFloor }.sortedWith(compareByDescending<Pair<RectF, Float>> { inCot(it.first) }
+            .thenByDescending { area(it.first) }) +
+            (if (BABY_IS_TOY) emptyList() else persons.filter { it.second >= 0.4f && babyLike(it.first) }.sortedBy { area(it.first) })
+        val low = (dolls + (if (BABY_IS_TOY) emptyList() else persons)).filter { it.second < toyFloor }
         val match = tracker.update(high.map { BabyTracker.Candidate(it.first, it.second) },
             low.map { BabyTracker.Candidate(it.first, it.second) }, now)
         babyBox = if (tracker.isLost(now) || !tracker.confirmed) null else tracker.box
@@ -387,7 +386,7 @@ class VisionPipeline(
         val bb = babyBox
         // Adults: confident people who are not the tracked baby (and bigger than it).
         adultPresent = persons.filter { it.second >= 0.4f }.any { (box, _) ->
-            if (BABY_IS_TOY) return@any bb == null || BabyTracker.iou(box, bb) < 0.3f && !(cotZones.isNotEmpty() && inCot(box) && area(box) < 0.15f)
+            if (BABY_IS_TOY) return@any bb == null || BabyTracker.iou(box, bb) < 0.3f
             bb == null || (BabyTracker.iou(box, bb) < 0.3f && area(box) > area(bb) * 1.2f) || match?.box?.let { area(box) > area(it) * 1.2f && BabyTracker.iou(box, it) < 0.3f } == true
         }
         babyCenter = bb?.let { it.centerX().toDouble() to it.centerY().toDouble() }
@@ -416,7 +415,6 @@ class VisionPipeline(
         val adultBoxes = mutableListOf<RectF>()
         for ((box, _) in persons.filter { it.second >= 0.4f }.sortedByDescending { it.second }) {
             if (bb != null && BabyTracker.iou(box, bb) >= 0.3f) continue
-            if (BABY_IS_TOY && cotZones.isNotEmpty() && inCot(box) && area(box) < 0.15f) continue  // the plush, not an adult
             if (adultBoxes.none { overlapOfSmaller(it, box) > 0.5f }) adultBoxes += box
         }
         val inDanger = babyCenter?.let { (bx, by) -> zones.firstOrNull { it.kind == "danger" && it.contains(bx, by) }?.name }
@@ -495,10 +493,10 @@ class VisionPipeline(
             val inside = cots.any { it.contains(c.first, c.second) }
             if (inside) { outsideCotSince = 0; if (insideCotSince == 0L) insideCotSince = now }
             else { insideCotSince = 0; if (outsideCotSince == 0L) outsideCotSince = now }
-            if (!outOfCotSent && !inside && now - outsideCotSince > 5_000) {
+            if (!outOfCotSent && !inside && now - outsideCotSince > (if (BABY_IS_TOY) 1_500 else 5_000)) {
                 outOfCotSent = true
                 listener.onPresence("out_of_cot", 0.8)
-            } else if (outOfCotSent && inside && now - insideCotSince > 3_000) {
+            } else if (outOfCotSent && inside && now - insideCotSince > (if (BABY_IS_TOY) 1_500 else 3_000)) {
                 outOfCotSent = false
                 listener.onPresence("in_cot", 0.85)
             }
