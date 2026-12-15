@@ -62,3 +62,33 @@ def test_seed_loads_into_database(tmp_path):
     assert n_logs == sum(result["summary"]["care_logs"].values())
     assert (tmp_path / "out" / "demo_week.jsonl").exists()
     assert result["credentials"]["room_phone"]["device_token"].startswith("dev_")
+
+
+def test_fill_adds_missing_days_once(tmp_path):
+    from datetime import datetime, timedelta
+    from zoneinfo import ZoneInfo
+
+    from noema_demo.fill import fill
+
+    db = Database(Settings(database_url=f"sqlite+aiosqlite:///{(tmp_path / 'd.db').as_posix()}"))
+    now = datetime(2026, 12, 15, 11, 0, tzinfo=ZoneInfo("Asia/Kolkata"))
+    seeded = DemoConfig(days=3, end_date=date(2026, 12, 14), seed=7)  # 12-14 Dec already there
+
+    async def run():
+        result = await seed(db, seeded, reset=True, out_dir=tmp_path / "out")
+        creds = tmp_path / "out" / "demo_credentials.json"
+        first = await fill(db, days=10, creds_path=creds, now=now)
+        again = await fill(db, days=10, creds_path=creds, now=now)
+        baby = uuid.UUID(result["credentials"]["baby_id"])
+        async with db.sessionmaker() as s:
+            n_readings = (await s.execute(select(func.count()).select_from(Reading).where(Reading.baby_id == baby))).scalar_one()
+            kinds = set((await s.execute(select(CareLog.kind).where(CareLog.baby_id == baby))).scalars())
+        await db.dispose()
+        return first, again, n_readings, kinds
+
+    first, again, n_readings, kinds = asyncio.run(run())
+    # 5-11 Dec in full, plus today up to now
+    assert first["days"] == [str(date(2026, 12, d)) for d in range(5, 12)] + ["2026-12-15"]
+    assert n_readings == 10 * 24 * 60 + 11 * 60  # 00:00-10:59 today
+    assert {"temperature", "symptom"} <= kinds  # the cold ten days back
+    assert again["days"] == [] and again["readings"] == again["care_logs"] == 0

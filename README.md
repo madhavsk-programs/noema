@@ -53,6 +53,12 @@ uv run python -m noema_backend.main
 - Demo logins (all with the password in `demo/out/demo_credentials.json`): `priya@noema.demo` and `rohan@noema.demo` (parents), `dadi@noema.demo` (grandparent), `sunita@noema.demo` (nanny), `dr.mehta@noema.demo` (doctor).
 - The room phone's token is in `demo/out/demo_credentials.json` too.
 
+Top up Aarav with a month of realistic test data (no reset; safe to run again, the backend can stay running):
+
+```
+uv run python -m noema_demo.fill --days 30
+```
+
 On stage (demo mode: short timers, stage panel at http://localhost:8000/doctor/stage.html):
 
 ```
