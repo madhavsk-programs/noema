@@ -77,7 +77,7 @@ fun LoginScreen() {
         ) {
             NoemaMascot(
                 type = BotAvatarType.CLOVER,
-                messages = listOf("Hi! Sign in to check on the nursery.", "Keeping a gentle eye on every nap."),
+                messages = listOf(stringResource(R.string.mq_login_1), stringResource(R.string.mq_login_2)),
                 state = if (busy) BotAvatarState.WORKING else BotAvatarState.DEFAULT,
                 size = 60.dp,
                 color = Orange,

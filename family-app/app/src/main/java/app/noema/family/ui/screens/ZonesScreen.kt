@@ -124,7 +124,7 @@ fun ZonesScreen(deviceId: String, title: String, onBack: () -> Unit) {
         BackBar(stringResource(R.string.zones_title, title), onBack) {
             NoemaMascot(
                 type = BotAvatarType.TRIANGLE,
-                messages = listOf("Tap the photo to mark safe cot or danger edges.", "Or use a quick preset below."),
+                messages = listOf(stringResource(R.string.mq_zones_1), stringResource(R.string.mq_zones_2)),
                 size = 34.dp,
             )
         }
@@ -218,7 +218,7 @@ fun MemoriesScreen(onBack: () -> Unit) {
         BackBar(stringResource(R.string.memories), onBack) {
             NoemaMascot(
                 type = BotAvatarType.STAR,
-                messages = listOf("Little smiles and moments saved from the nursery.", "Newest memories appear at the top."),
+                messages = listOf(stringResource(R.string.mq_zones_3), stringResource(R.string.mq_zones_4)),
                 size = 34.dp,
             )
         }

@@ -1,5 +1,9 @@
 package app.noema.room.ui
 
+import app.noema.room.ui.botavatars.BotAvatarFace
+import app.noema.room.ui.botavatars.BotAvatarState
+import app.noema.room.ui.botavatars.BotAvatarType
+import app.noema.room.ui.botavatars.BotAvatar
 import androidx.camera.view.PreviewView
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -385,7 +389,7 @@ private fun EventTicker(recent: List<String>, modifier: Modifier) {
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun LeftRail(s: MonitorState, o: VisionPipeline.Overlay, modifier: Modifier) {
-    val (title, polygon, color) = when {
+    val (title, _, color) = when {
         !s.running -> Triple("Starting", MaterialShapes.Circle, Dim)
         o.blocked -> Triple("Can't see", MaterialShapes.Square, Amber)
         s.crying -> Triple("Crying", MaterialShapes.SoftBurst, Orange)
@@ -401,15 +405,32 @@ private fun LeftRail(s: MonitorState, o: VisionPipeline.Overlay, modifier: Modif
             Box(Modifier.size(10.dp).clip(CircleShape).background(if (s.connected) Mint else Amber)
                 .semantics { contentDescription = if (s.connected) "Connected" else "Connecting" })
         }
+        // The NOEMA mascot shows the baby's state; tap it for a short note about what the camera is doing.
+        val (mascot, mood, lines) = when (title) {
+            "Starting" -> Triple(BotAvatarType.PEBBLE, BotAvatarState.WORKING, listOf("Warming up the camera and on-device AI."))
+            "Can't see" -> Triple(BotAvatarType.SQUARE, BotAvatarState.DEFAULT, listOf("Something is covering my view. Clear the lens?"))
+            "Crying" -> Triple(BotAvatarType.PUDDLE, BotAvatarState.WORKING, listOf("I hear crying. If it keeps up, I'll tell the family."))
+            "Watching" -> Triple(BotAvatarType.DROP, BotAvatarState.DEFAULT, listOf("Watching the cot for the baby."))
+            "Asleep" -> Triple(BotAvatarType.CLOUD, BotAvatarState.SLEEPING, listOf("Shh… steady breathing, calm room."))
+            else -> Triple(BotAvatarType.CLOVER, BotAvatarState.DEFAULT, listOf("Awake! I'm keeping an eye on the danger zones."))
+        }
+        var note by remember { mutableStateOf<String?>(null) }
+        var taps by remember { mutableStateOf(0) }
+        LaunchedEffect(note, taps) { if (note != null) { kotlinx.coroutines.delay(3500); note = null } }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            MorphingShape(polygon, color, Modifier.size(64.dp)) {
-                Icon(if (title == "Asleep") Icons.Filled.Bedtime else if (title == "Awake") Icons.Filled.WbSunny else Icons.Filled.ChildCare,
-                    null, tint = Color(0xFF14110F), modifier = Modifier.size(30.dp))
-            }
+            BotAvatar(type = mascot, state = mood, size = 60.dp, color = color, face = BotAvatarFace.MOUTH,
+                contentDescriptionText = "NOEMA mascot: $title", onTap = {
+                    val all = lines + "Video stays on this phone. Only events go to the family."
+                    note = all[taps % all.size]; taps++
+                })
             Spacer(Modifier.width(10.dp))
             AnimatedContent(title, label = "state") { t ->
                 Text(t, color = Cream, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false)
             }
+        }
+        AnimatedVisibility(note != null) {
+            Text(note.orEmpty(), color = Color(0xFF14110F), fontSize = 13.sp, fontWeight = FontWeight.Medium,
+                modifier = Modifier.clip(RoundedCornerShape(14.dp)).background(Cream).padding(horizontal = 12.dp, vertical = 8.dp))
         }
         Meter("Cry", s.cryLevel, Orange)
         Meter("Movement", o.motion * 3f, Sky)

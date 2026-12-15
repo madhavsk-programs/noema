@@ -86,7 +86,8 @@ async def handle_app_envelope(env, role: str, user_id: uuid.UUID, session: Async
     try:
         match env:
             case CommandEnvelope() if env.payload.action == "rewind_request":
-                need(Perm.view_live)  # watching the past is viewing, like live video
+                need(Perm.view_live)  # watching the past is viewing, like live video...
+                need(Perm.view_timeline)  # ...and history, which stays with the family (not the nanny)
                 return CommandResult(delivered_to_devices=await forward_command(session, env, fan.hub))
             case CommandEnvelope():
                 need(Perm.send_commands)

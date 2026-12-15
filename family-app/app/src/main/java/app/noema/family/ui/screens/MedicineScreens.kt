@@ -1,5 +1,6 @@
 package app.noema.family.ui.screens
 
+import androidx.compose.foundation.layout.widthIn
 import android.app.TimePickerDialog
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
@@ -109,7 +110,7 @@ fun DosesCard(ui: UiData) {
         val (color, label) = when {
             prn -> (if (d.optBoolean("can_give")) Ok else Warn) to
                 (if (d.optBoolean("can_give")) stringResource(R.string.can_give_now) else stringResource(R.string.not_yet))
-            status == "given" -> Ok to stringResource(R.string.st_given, d.str("by") ?: "")
+            status == "given" -> Ok to stringResource(R.string.st_given, d.str("by")?.substringBefore(" (") ?: "")
             status == "due" -> OrangeText to stringResource(R.string.st_due)
             status == "missed" -> Danger to stringResource(R.string.st_missed)
             status == "refused" -> Danger to stringResource(R.string.st_refused)
@@ -129,7 +130,9 @@ fun DosesCard(ui: UiData) {
                     Text(d.optString("name"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     Text(amount, color = Muted)
                 }
-                Text(label, color = color, fontWeight = FontWeight.SemiBold)
+                // Capped, so a long "Given by …" never squeezes the medicine's name into one-word lines.
+                Text(label, color = color, fontWeight = FontWeight.SemiBold, textAlign = androidx.compose.ui.text.style.TextAlign.End,
+                    modifier = Modifier.padding(start = 8.dp).widthIn(max = 132.dp))
             }
         }
     }
@@ -331,8 +334,8 @@ fun MedicinesScreen(onBack: () -> Unit) {
             NoemaMascot(
                 type = BotAvatarType.PILL,
                 messages = listOf(
-                    if (scanning) "Reading the prescription carefully…" else "Scan a prescription or add doses manually.",
-                    "Flagged items wait for your approval before going live.",
+                    if (scanning) stringResource(R.string.mq_medicine_1) else stringResource(R.string.mq_medicine_2),
+                    stringResource(R.string.mq_medicine_3),
                 ),
                 state = if (scanning) BotAvatarState.WORKING else BotAvatarState.DEFAULT,
                 size = 34.dp,

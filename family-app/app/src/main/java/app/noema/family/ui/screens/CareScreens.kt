@@ -107,23 +107,29 @@ fun CaregiverHome(ui: UiData, nav: app.noema.family.ui.Navigator) {
     LaunchedEffect(Unit) { while (true) { AppState.refreshCare(); AppState.refreshHome(); delay(60_000) } }
     val voice = { nav.go(app.noema.family.ui.Screen.VoiceNotes) }
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
-        if (maxWidth >= 720.dp) Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-                Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)) { NowPane(ui) }
-                Column(Modifier.weight(1.25f).fillMaxHeight().verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    CareTiles(columns = 3, onVoiceNote = voice)
-                }
+        // Tablet in landscape: the home's baby control panel. Watch and act on the left, care on the right.
+        if (maxWidth >= 720.dp) Row(Modifier.fillMaxSize().padding(20.dp), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+            Column(Modifier.weight(1.05f).fillMaxHeight().verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                if (ui.can("view_live")) LiveHeroCard(ui, nav)
+                StateAndHeadline(ui.home)
+                if (ui.can("send_commands") || ui.can("view_live")) QuickActions(ui, nav, liveDeviceOf(ui))
+                AlertList(ui.openAlerts)
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.weight(1f)) { SosButton() }
-                SecondaryButton(stringResource(R.string.emergency_card), { nav.go(app.noema.family.ui.Screen.EmergencyCard) },
-                    Modifier.heightIn(min = 72.dp), icon = Icons.Filled.Emergency)
+            Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                NextStepCard(ui)
+                CareTiles(columns = 3, onVoiceNote = voice)
+                DosesCard(ui)
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f)) { SosButton() }
+                    SecondaryButton(stringResource(R.string.emergency_card), { nav.go(app.noema.family.ui.Screen.EmergencyCard) },
+                        Modifier.heightIn(min = 72.dp), icon = Icons.Filled.Emergency)
+                }
             }
         } else Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            NowPane(ui)
+            NowPane(ui, nav)
             CareTiles(columns = 2, onVoiceNote = voice)
             RoutineChecklist(ui)
             SosButton()
@@ -135,8 +141,10 @@ fun CaregiverHome(ui: UiData, nav: app.noema.family.ui.Navigator) {
 
 /** The baby right now, what needs doing, and the medicine card. */
 @Composable
-private fun NowPane(ui: UiData) {
+private fun NowPane(ui: UiData, nav: app.noema.family.ui.Navigator) {
+    if (ui.can("view_live")) LiveHeroCard(ui, nav)
     StateAndHeadline(ui.home)
+    if (ui.can("send_commands") || ui.can("view_live")) QuickActions(ui, nav, liveDeviceOf(ui))
     AlertList(ui.openAlerts)
     NextStepCard(ui)
     DosesCard(ui)
@@ -448,7 +456,7 @@ fun RoutineScreen(onBack: () -> Unit) {
         BackBar(stringResource(R.string.routine), onBack) {
             NoemaMascot(
                 type = BotAvatarType.HEXAGON,
-                messages = listOf("Steady rhythms make naps and feeds smoother.", "Caregivers see due steps right on their home screen."),
+                messages = listOf(stringResource(R.string.mq_care_1), stringResource(R.string.mq_care_2)),
                 size = 34.dp,
             )
         }
@@ -504,7 +512,7 @@ fun CareInsightsScreen(onBack: () -> Unit) {
         BackBar(stringResource(R.string.caregiver_insights), onBack) {
             NoemaMascot(
                 type = BotAvatarType.BLOB,
-                messages = listOf("A clear look at care logs and response times.", "Helps the whole family stay in sync."),
+                messages = listOf(stringResource(R.string.mq_care_3), stringResource(R.string.mq_care_4)),
                 size = 34.dp,
             )
         }

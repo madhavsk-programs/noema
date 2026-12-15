@@ -118,7 +118,7 @@ fun StoryCard() {
                 )
                 NoemaMascot(
                     type = BotAvatarType.FLOWER,
-                    messages = listOf("Today's chapter, distilled from the nursery.", "Tap Read aloud to listen hands-free."),
+                    messages = listOf(stringResource(R.string.mq_reasoner_1), stringResource(R.string.mq_reasoner_2)),
                     state = if (loading) BotAvatarState.WORKING else BotAvatarState.DEFAULT,
                     size = 34.dp,
                 )
@@ -152,87 +152,6 @@ private fun sourceLabel(source: String) = when (source) {
 }
 
 // ------------------------------------------------------------------ Ask NOEMA
-
-/** Ask NOEMA in your own words (typed or spoken); answers come only from this baby's records. */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-fun AskScreen(onBack: () -> Unit) {
-    val ui by AppState.ui.collectAsStateWithLifecycle()
-    val scope = rememberCoroutineScope()
-    val chat = remember { mutableStateListOf<Pair<Boolean, String>>() }  // (from me?, text)
-    var input by remember { mutableStateOf("") }
-    var busy by remember { mutableStateOf(false) }
-    val list = rememberLazyListState()
-    fun ask(q: String) {
-        if (q.isBlank() || busy) return
-        chat += true to q
-        input = ""
-        busy = true
-        scope.launch {
-            val a = runCatching { AppState.api!!.ask(ui.babyId, q, AppState.lang).optString("answer") }.getOrElse { it.message ?: "?" }
-            chat += false to a
-            busy = false
-            if (AppState.session.speakAlerts) NaturalVoice.say(a)
-            list.animateScrollToItem(chat.size)
-        }
-    }
-    val speech = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
-        if (r.resultCode == Activity.RESULT_OK) {
-            r.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.let(::ask)
-        }
-    }
-    Column(Modifier.fillMaxSize()) {
-        BackBar(stringResource(R.string.ask_noema), onBack) {
-            NoemaMascot(
-                type = BotAvatarType.CLOVER,
-                messages = listOf(
-                    if (busy) "Looking through ${ui.babyName}'s records…" else "Ask me anything about ${ui.babyName}'s day.",
-                    "Every answer comes straight from logged care and room sensors.",
-                ),
-                state = if (busy) BotAvatarState.WORKING else BotAvatarState.DEFAULT,
-                size = 34.dp,
-                color = Orange,
-                face = BotAvatarFace.MOUTH,
-            )
-        }
-        LazyColumn(Modifier.weight(1f).padding(horizontal = 16.dp), state = list) {
-            // Suggestions only until the first question; then the conversation has the screen.
-            if (chat.isEmpty()) item {
-                Text(stringResource(R.string.ask_hint, ui.babyName), color = Muted, modifier = Modifier.padding(vertical = 8.dp))
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(R.string.q_last_feed, R.string.q_sleep, R.string.q_crying, R.string.q_medicine, R.string.q_next_nap, R.string.q_now)
-                        .forEach { id -> val q = stringResource(id, ui.babyName); SecondaryButton(q, { ask(q) }) }
-                }
-            }
-            items(chat) { (mine, text) ->
-                Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start) {
-                    Card(colors = CardDefaults.cardColors(containerColor = if (mine) Orange else Paper),
-                        shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth(0.85f)) {
-                        Column(Modifier.padding(14.dp).semantics(mergeDescendants = true) { if (!mine) liveRegion = LiveRegionMode.Polite }) {
-                            Text(text, color = Ink, style = MaterialTheme.typography.bodyLarge)
-                            if (!mine) IconButton(onClick = { NaturalVoice.say(text) }, modifier = Modifier.size(48.dp)) {
-                                Icon(Icons.AutoMirrored.Filled.VolumeUp, stringResource(R.string.read_aloud))
-                            }
-                        }
-                    }
-                }
-            }
-            if (busy) item { CircularProgressIndicator(Modifier.padding(8.dp)) }
-        }
-        Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(input, { input = it }, placeholder = { Text(stringResource(R.string.ask_placeholder)) },
-                modifier = Modifier.weight(1f), singleLine = true)
-            IconButton(onClick = {
-                speech.launch(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-                    .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                    .putExtra(RecognizerIntent.EXTRA_LANGUAGE, mapOf("hi" to "hi-IN", "ta" to "ta-IN").getOrDefault(AppState.lang, "en-IN")))
-            }, modifier = Modifier.size(56.dp)) { Icon(Icons.Filled.Mic, stringResource(R.string.speak_question)) }
-            IconButton(onClick = { ask(input) }, enabled = input.isNotBlank() && !busy, modifier = Modifier.size(56.dp)) {
-                Icon(Icons.AutoMirrored.Filled.Send, stringResource(R.string.send))
-            }
-        }
-    }
-}
 
 // ------------------------------------------------------------------ recording (shared)
 
@@ -290,8 +209,8 @@ fun VoiceNotesScreen(onBack: () -> Unit) {
             NoemaMascot(
                 type = BotAvatarType.CLOUD,
                 messages = listOf(
-                    if (sending) "Translating and sending your note…" else "Speak in your language—family hears it in theirs.",
-                    "Tap Play original anytime for the raw recording.",
+                    if (sending) stringResource(R.string.mq_reasoner_6) else stringResource(R.string.mq_reasoner_7),
+                    stringResource(R.string.mq_reasoner_8),
                 ),
                 state = if (sending) BotAvatarState.WORKING else BotAvatarState.DEFAULT,
                 size = 34.dp,
@@ -373,8 +292,8 @@ fun ParentVoiceScreen(onBack: () -> Unit) {
             NoemaMascot(
                 type = BotAvatarType.CAT,
                 messages = listOf(
-                    if (busy) "Preparing your soothing audio…" else "A familiar voice settles baby fastest.",
-                    "Record once and play softly from the room phone.",
+                    if (busy) stringResource(R.string.mq_reasoner_9) else stringResource(R.string.mq_reasoner_10),
+                    stringResource(R.string.mq_reasoner_11),
                 ),
                 state = if (busy) BotAvatarState.WORKING else BotAvatarState.DEFAULT,
                 size = 34.dp,

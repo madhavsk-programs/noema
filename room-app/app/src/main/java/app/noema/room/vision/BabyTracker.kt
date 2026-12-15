@@ -12,7 +12,7 @@ import kotlin.math.min
  * This stops brief detector misses (a blanket, a turn, a hand in front) from looking like
  * the baby disappeared.
  */
-class BabyTracker(private val lostAfterMs: Long = 10_000) {
+class BabyTracker(private val lostAfterMs: Long = 10_000, private val confirmMs: Long = CONFIRM_MS) {
 
     data class Candidate(val box: RectF, val score: Float)
 
@@ -28,7 +28,7 @@ class BabyTracker(private val lostAfterMs: Long = 10_000) {
      * A track counts as the baby only after it has been seen steadily for 20 s: a parent walking past the
      * camera (with no doll or teddy in view, people are candidates too) must not become "the baby".
      */
-    val confirmed: Boolean get() = box != null && hits >= 8 && lastSeenMs - firstSeenMs >= CONFIRM_MS
+    val confirmed: Boolean get() = box != null && hits >= minOf(8L, 1 + confirmMs / 500).toInt() && lastSeenMs - firstSeenMs >= confirmMs
 
     fun isLost(nowMs: Long) = box == null || nowMs - lastSeenMs > lostAfterMs
 

@@ -1,5 +1,6 @@
 package app.noema.room.ui
 
+import androidx.compose.foundation.layout.fillMaxHeight
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
@@ -102,12 +103,14 @@ fun SetupWizard(onDone: () -> Unit) {
         }
     }
 
-    Column(Modifier.fillMaxSize().verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    // Landscape (the room phone lies on its side): the camera on the left, the checklist and Start on the right.
+    androidx.compose.foundation.layout.Row(Modifier.fillMaxSize().padding(20.dp),
+        horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+    Column(Modifier.weight(1.3f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("Set up the room phone", color = Orange, fontSize = 26.sp, fontWeight = FontWeight.Bold)
         Text("Place it 1 to 1.5 m from the cot, a little above it, looking down at the whole cot.", color = Cream)
         AndroidView(
-            modifier = Modifier.fillMaxWidth().height(300.dp).clip(MaterialTheme.shapes.large),
+            modifier = Modifier.fillMaxWidth().weight(1f).clip(MaterialTheme.shapes.large),
             factory = { c ->
                 val view = PreviewView(c)
                 val future = ProcessCameraProvider.getInstance(c)
@@ -136,7 +139,7 @@ fun SetupWizard(onDone: () -> Unit) {
                                 bmp, 0, 0, bmp.width, bmp.height, android.graphics.Matrix().apply { postRotate(rot.toFloat()) }, true)
                             val res = detector.detect(BitmapImageBuilder(upright).build())
                             babyInView = res.detections().any { d ->
-                                d.categories().firstOrNull()?.categoryName() in setOf("person", "teddy bear")
+                                d.categories().firstOrNull()?.categoryName() in (if (app.noema.room.vision.BABY_IS_TOY) app.noema.room.vision.TOY_CLASSES else app.noema.room.vision.TOY_CLASSES + "person")
                             }
                         }
                         image.close()
@@ -147,7 +150,10 @@ fun SetupWizard(onDone: () -> Unit) {
                 view
             },
         )
-        Check("Baby (or doll) is in view", babyInView, if (babyInView) "Found" else "Point the camera at the cot")
+    }
+    Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(androidx.compose.foundation.rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Check(if (app.noema.room.vision.BABY_IS_TOY) "Baby (the plush) is in view" else "Baby (or doll) is in view", babyInView, if (babyInView) "Found" else "Point the camera at the cot")
         Check("Enough light", brightness in 35.0..230.0,
             when {
                 brightness < 0 -> "Checking..."
@@ -158,7 +164,7 @@ fun SetupWizard(onDone: () -> Unit) {
         Check("Room is quiet enough to hear crying", noiseDb in 0.0..60.0,
             if (noiseDb < 0) "Listening..." else "${noiseDb.toInt()} dB${if (noiseDb > 60) ": move the phone away from the TV or fan" else ""}")
         Check("Phone is charging", charging, if (charging) "Good" else "Plug it in: monitoring runs all day")
-        Spacer(Modifier.weight(1f))
+        Spacer(Modifier.height(4.dp))
         Button(
             onClick = {
                 runCatching { providerRef?.unbindAll() }
@@ -167,6 +173,7 @@ fun SetupWizard(onDone: () -> Unit) {
             modifier = Modifier.fillMaxWidth().height(56.dp),
             colors = ButtonDefaults.buttonColors(containerColor = Orange, contentColor = Ink),
         ) { Text("Start monitoring", fontSize = 18.sp) }
+    }
     }
 
     DisposableEffect(Unit) {

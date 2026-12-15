@@ -6,14 +6,18 @@ Status on 15 Dec 2026. Everything below the line "Done" is built and tested; the
 
 ### Integrations
 
+- AI tab in the family app (Home · AI · Health · Story) brings Gemini and ElevenLabs together: questions about the baby
+  (Gemini, checked by the guard, built-in replies as the fallback), answers read aloud (ElevenLabs, else the phone's
+  voice), and shortcuts to voice notes, the parent's soothing voice and prescription scanning. The old Ask NOEMA screen
+  is gone. Tests replay saved Gemini and ElevenLabs responses (`backend/tests/test_ai.py`), so this works without keys.
+  What's left is switching the services on:
 - [ ] **Gemini integration**
   - Get an API key and set `NOEMA_GEMINI_API_KEY` (and `NOEMA_GEMINI_MODEL`, default `gemini-2.5-flash`) in `.env`.
   - The code paths exist but have never run against the real service. Check each one end to end on the phone:
     - prescription scanning (`backend/src/noema_backend/scan.py`)
     - voice-note transcription and translation (`voice.py`, `transcribe`)
-    - answers to open questions in Ask NOEMA (`reasoner/src/noema_reasoner/client.py`, `use_gemini`)
+    - answers in the AI tab (`/ask` with `assistant: true`; `reasoner/src/noema_reasoner/client.py`)
   - Handle quota errors and slow replies (the built-in templates already take over; confirm it on stage).
-  - Add a test that replays a saved Gemini response, so the parsing is covered without a key.
 - [ ] **ElevenLabs integration**
   - Get an API key and set `NOEMA_ELEVENLABS_API_KEY` in `.env`; pick a multilingual voice that reads Hindi and Tamil well
     (`NOEMA_ELEVENLABS_VOICE_ID`).

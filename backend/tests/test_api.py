@@ -79,7 +79,8 @@ def test_roles(client, family):
     assert client.get(f"/v1/babies/{b}/readings", headers=nanny["h"]).status_code == 403
     cmd = {"type": "command", "id": str(uuid4()), "baby_id": b, "source": "family", "ts": now(),
            "payload": {"action": "night_light", "on": True}}
-    assert client.post(f"/v1/babies/{b}/envelopes", headers=nanny["h"], json=cmd).status_code == 403
+    # the nanny may Talk / Soothe and see live (the home tablet); history stays with the family (test_media)
+    assert client.post(f"/v1/babies/{b}/envelopes", headers=nanny["h"], json=cmd).status_code == 200
     assert client.post(f"/v1/babies/{b}/envelopes", headers=p["h"], json=cmd).json() == {"delivered_to_devices": 0}
 
     stranger = register(client, "Stranger")

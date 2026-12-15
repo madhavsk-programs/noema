@@ -40,6 +40,12 @@ import kotlin.math.sqrt
  *  - the frame is then offered to every [FrameSink] (live video, Rewind recorder)
  * Nothing is uploaded here.
  */
+/** The demo baby is a plush toy (a dog), locked in: see [VisionPipeline.tracker]. */
+const val BABY_IS_TOY = true
+
+/** COCO classes a plush toy is read as. */
+val TOY_CLASSES = setOf("teddy bear", "dog", "cat", "bear", "sheep")
+
 class VisionPipeline(
     private val context: Context,
     private val owner: LifecycleOwner,
@@ -116,7 +122,9 @@ class VisionPipeline(
     private var blocked = false
 
     // ---- Phase 3 perception
-    private val tracker = BabyTracker()
+    // The demo baby is a plush toy: only a toy is ever "the baby" (people are always adults), it locks on in
+    // 3 s instead of 20, and it stays locked through 20 s of missed detections (a hand passing in front).
+    private val tracker = if (BABY_IS_TOY) BabyTracker(lostAfterMs = 20_000, confirmMs = 3_000) else BabyTracker()
     private var faces: FaceAnalyzer? = null
     var known: KnownPeople? = null
         private set
@@ -320,7 +328,7 @@ class VisionPipeline(
             val cat = d.categories().firstOrNull() ?: continue
             when (cat.categoryName()) {
                 "person" -> persons += norm(d.boundingBox()) to cat.score()
-                "teddy bear" -> dolls += norm(d.boundingBox()) to cat.score()
+                in TOY_CLASSES -> dolls += norm(d.boundingBox()) to cat.score()
                 "knife", "scissors" -> if (cat.score() >= 0.45f) hazards += Triple(cat.categoryName(), d.boundingBox(), cat.score())
             }
         }
@@ -332,9 +340,10 @@ class VisionPipeline(
             if (area(r) > 0.25f || r.height() > r.width() * 1.8f) return false
             return cotZones.isEmpty() || cotZones.any { it.contains(r.centerX().toDouble(), r.centerY().toDouble()) }
         }
-        val high = dolls.filter { it.second >= 0.35f }.sortedByDescending { area(it.first) } +
-            persons.filter { it.second >= 0.4f && babyLike(it.first) }.sortedBy { area(it.first) }
-        val low = (dolls + persons).filter { it.second < 0.35f }
+        val toyFloor = if (BABY_IS_TOY) 0.25f else 0.35f  // a plush dog scores lower than a teddy
+        val high = dolls.filter { it.second >= toyFloor }.sortedByDescending { area(it.first) } +
+            (if (BABY_IS_TOY) emptyList() else persons.filter { it.second >= 0.4f && babyLike(it.first) }.sortedBy { area(it.first) })
+        val low = (dolls + (if (BABY_IS_TOY) emptyList() else persons)).filter { it.second < toyFloor }
         val match = tracker.update(high.map { BabyTracker.Candidate(it.first, it.second) },
             low.map { BabyTracker.Candidate(it.first, it.second) }, now)
         babyBox = if (tracker.isLost(now) || !tracker.confirmed) null else tracker.box
@@ -342,7 +351,7 @@ class VisionPipeline(
         val bb = babyBox
         // Adults: confident people who are not the tracked baby (and bigger than it).
         adultPresent = persons.filter { it.second >= 0.4f }.any { (box, _) ->
-            bb == null || (BabyTracker.iou(box, bb) < 0.3f && area(box) > area(bb) * 1.2f) || match?.box?.let { area(box) > area(it) * 1.2f && BabyTracker.iou(box, it) < 0.3f } == true
+            BABY_IS_TOY || bb == null || (BabyTracker.iou(box, bb) < 0.3f && area(box) > area(bb) * 1.2f) || match?.box?.let { area(box) > area(it) * 1.2f && BabyTracker.iou(box, it) < 0.3f } == true
         }
         babyCenter = bb?.let { it.centerX().toDouble() to it.centerY().toDouble() }
 

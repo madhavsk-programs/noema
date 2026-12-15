@@ -60,11 +60,13 @@ class Hub:
     def online_devices(self, baby_id: uuid.UUID) -> list[uuid.UUID]:
         return list(self._room(baby_id).devices)
 
-    async def broadcast(self, baby_id: uuid.UUID, message: dict, perm: Perm) -> int:
-        """Send to every app connection for this baby whose role has `perm`."""
+    async def broadcast(self, baby_id: uuid.UUID, message: dict, perm: Perm | None = None, allow=None) -> int:
+        """Send to every app connection for this baby whose role has `perm` (or passes `allow(role)`)."""
         sent = 0
         for conn in list(self._room(baby_id).apps):
-            if not has_perm(conn.role, perm):
+            if perm is not None and not has_perm(conn.role, perm):
+                continue
+            if allow is not None and not allow(conn.role):
                 continue
             if message.get("type") == "alert" and not role_sees_alert(conn.role, (message.get("payload") or {}).get("category")):
                 continue

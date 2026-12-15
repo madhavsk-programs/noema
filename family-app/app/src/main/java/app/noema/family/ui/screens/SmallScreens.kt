@@ -78,7 +78,7 @@ fun ClipScreen(clipId: String, onBack: () -> Unit) {
         BackBar(stringResource(R.string.watch_clip), onBack) {
             NoemaMascot(
                 type = BotAvatarType.GHOST,
-                messages = listOf("Captured from a room alert.", "Tap the video to pause or scrub."),
+                messages = listOf(stringResource(R.string.mq_small_1), stringResource(R.string.mq_small_2)),
                 size = 34.dp,
             )
         }
@@ -108,7 +108,7 @@ fun PairScreen(onBack: () -> Unit) {
         BackBar(stringResource(R.string.add_room_phone), onBack) {
             NoemaMascot(
                 type = BotAvatarType.DROID,
-                messages = listOf("Scan with the nursery phone to pair.", "Each pairing code stays valid for 10 min."),
+                messages = listOf(stringResource(R.string.mq_small_3), stringResource(R.string.mq_small_4)),
                 size = 34.dp,
                 color = Orange,
             )

@@ -107,3 +107,30 @@ def test_room_condition_alert(client, family):
         "kind": "room_condition", "what": "too_noisy", "value": 63, "unit": "dB", "confidence": 0.9})])
     a = client.get(f"/v1/babies/{family['baby_id']}/alerts", headers=family["parent"]["h"]).json()[0]
     assert a["title"] == "Aarav's room is noisy" and "63 dB" in a["message"] and a["severity"] == "watch"
+
+
+def test_nanny_sees_live_and_soothes_but_not_history(client, family, tmp_path, monkeypatch):
+    """The home tablet is the nanny's baby control panel: live picture and Talk / Soothe, but no Rewind or memories."""
+    monkeypatch.setattr("noema_backend.routers.media.clips_dir", lambda: tmp_path / "clips")
+    b = family["baby_id"]
+    nanny = register(client, "Sunita")
+    client.post(f"/v1/babies/{b}/members", headers=family["parent"]["h"], json={"email": nanny["email"], "role": "caregiver"})
+    def cmd(payload):
+        return {"type": "command", "id": str(uuid4()), "baby_id": b, "source": "family", "ts": now(), "payload": payload}
+    start = datetime.now(timezone.utc) - timedelta(minutes=30)
+    with client.websocket_connect(f"/ws/device?token={family['device_token']}") as dev, \
+         client.websocket_connect(f"/ws/app?token={nanny['token']}&baby_id={b}") as app:
+        app.receive_json()  # hello
+        app.send_json(cmd({"action": "snapshot"}))
+        assert dev.receive_json()["payload"]["action"] == "snapshot"
+        assert app.receive_json()["ok"] == {"delivered_to_devices": 1}
+        app.send_json(cmd({"action": "rewind_request", "request_id": "rw-n", "start": start.isoformat(),
+                           "end": (start + timedelta(minutes=2)).isoformat()}))
+        assert "error" in app.receive_json()
+        snap_id, _ = upload(client, family, "snapshot", b"\xff\xd8jpeg", "image/jpeg")
+        assert app.receive_json()["payload"]["clip_id"] == snap_id  # the live hero refreshes
+    rewind_id, _ = upload(client, family, "rewind", MP4, "video/mp4", request_id="rw-p", start=start.isoformat())
+    kinds = {c["kind"] for c in client.get(f"/v1/babies/{b}/clips", headers=nanny["h"]).json()}
+    assert "snapshot" in kinds and "rewind" not in kinds
+    assert client.get(f"/v1/babies/{b}/clips/{rewind_id}/file", headers=nanny["h"]).status_code == 404
+    assert client.get(f"/v1/babies/{b}/devices", headers=nanny["h"]).status_code == 200

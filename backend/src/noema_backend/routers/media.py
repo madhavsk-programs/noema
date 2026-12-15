@@ -124,8 +124,10 @@ async def upload_clip(
 
     env = ClipEnvelope(baby_id=device.baby_id, device_id=device.id, source=Source.backend,
                        ts=datetime.now(timezone.utc), payload=info)
-    perm = Perm.view_timeline if info.kind == "snapshot" else Perm.view_live
-    await request.app.state.hub.broadcast(device.baby_id, env.model_dump(mode="json"), perm)
+    from ..roles import can_see_clip
+
+    await request.app.state.hub.broadcast(device.baby_id, env.model_dump(mode="json"),
+                                          allow=lambda role: can_see_clip(role, info.kind))
     return {"clip_id": str(info.clip_id), "size_bytes": size}
 
 
@@ -140,9 +142,9 @@ def _clip_out(c: Clip) -> dict:
 
 
 def _can_see(access: Access, kind: str) -> bool:
-    from ..roles import has_perm
+    from ..roles import can_see_clip
 
-    return has_perm(access.role, Perm.view_live) or (kind == "snapshot" and has_perm(access.role, Perm.view_timeline))
+    return can_see_clip(access.role, kind)
 
 
 @router.get("/babies/{baby_id}/clips")

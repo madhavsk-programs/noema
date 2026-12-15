@@ -110,14 +110,19 @@ class Api(val server: String, @Volatile var token: String? = null) {
 
     // ---- doctor and reports (Phase 8)
     suspend fun reportPdf(babyId: String, days: Int): ByteArray = bytes("/v1/babies/$babyId/report.pdf?days=$days")
+    suspend fun trends(babyId: String, days: Int) = obj("GET", "/v1/babies/$babyId/trends", null, mapOf("days" to "$days"))
+    suspend fun adherence(babyId: String, days: Int) = obj("GET", "/v1/babies/$babyId/adherence", null, mapOf("days" to "$days"))
+    suspend fun doctorSummary(babyId: String) = obj("GET", "/v1/babies/$babyId/doctor-summary")
+    suspend fun cryPatterns(babyId: String, days: Int, lang: String) =
+        obj("GET", "/v1/babies/$babyId/cry-patterns", null, mapOf("days" to "$days", "lang" to lang))
     suspend fun shareReport(babyId: String, days: Int) = obj("POST", "/v1/babies/$babyId/report/share", JSONObject().put("days", days))
 
     // ---- NOEMA-Reasoner and voice (Phase 7)
     suspend fun patchMe(body: JSONObject) = obj("PATCH", "/v1/me", body)
     suspend fun story(babyId: String, day: String?, lang: String) =
         obj("GET", "/v1/babies/$babyId/story", null, buildMap { put("lang", lang); day?.let { put("day", it) } })
-    suspend fun ask(babyId: String, question: String, lang: String) =
-        obj("POST", "/v1/babies/$babyId/ask", JSONObject().put("question", question).put("lang", lang))
+    suspend fun ask(babyId: String, question: String, lang: String, assistant: Boolean = false) =
+        obj("POST", "/v1/babies/$babyId/ask", JSONObject().put("question", question).put("lang", lang).put("assistant", assistant))
     suspend fun alertText(babyId: String, alertId: String, lang: String) =
         obj("GET", "/v1/babies/$babyId/alerts/$alertId/text", null, mapOf("lang" to lang))
     suspend fun voiceStatus() = obj("GET", "/v1/voice/status")

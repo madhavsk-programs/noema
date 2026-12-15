@@ -149,8 +149,8 @@ fun LiveScreen(deviceId: String, title: String, onBack: () -> Unit) {
                     NoemaMascot(
                         type = BotAvatarType.DROID,
                         messages = listOf(
-                            if (isLive) "Direct peer-to-peer stream active." else "Connecting to the room phone…",
-                            "Hold the button below to talk to the room.",
+                            if (isLive) stringResource(R.string.mq_live_1) else stringResource(R.string.mq_live_2),
+                            stringResource(R.string.mq_live_3),
                         ),
                         state = if (isLive) BotAvatarState.DEFAULT else BotAvatarState.WORKING,
                         size = 34.dp,

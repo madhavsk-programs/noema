@@ -1,5 +1,9 @@
 package app.noema.family.ui.botavatars
 
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -36,6 +40,19 @@ import app.noema.family.ui.Paper
 import app.noema.family.ui.Peach
 import kotlinx.coroutines.delay
 
+/** Puts the bubble under (or over) the mascot, centred on it, and always fully on screen. */
+private class BubblePosition(private val below: Boolean, private val gap: Int, private val margin: Int) : PopupPositionProvider {
+    override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize): IntOffset {
+        val x = (anchorBounds.center.x - popupContentSize.width / 2)
+            .coerceIn(margin, (windowSize.width - popupContentSize.width - margin).coerceAtLeast(margin))
+        val under = anchorBounds.bottom + gap
+        val over = anchorBounds.top - gap - popupContentSize.height
+        val fitsUnder = under + popupContentSize.height <= windowSize.height - margin
+        val y = if ((below && fitsUnder) || over < margin) under else over
+        return IntOffset(x, y)
+    }
+}
+
 /**
  * Minimal, playful NOEMA mascot wrapper around [BotAvatar].
  *
@@ -59,7 +76,6 @@ fun NoemaMascot(
     var showPopup by remember { mutableStateOf(false) }
     var tapCount by remember { mutableIntStateOf(0) }
     val density = LocalDensity.current
-    val yOffsetPx = with(density) { (size + 6.dp).roundToPx() }
 
     LaunchedEffect(showPopup, tapCount) {
         if (showPopup) {
@@ -88,9 +104,10 @@ fun NoemaMascot(
 
         if (showPopup && messages.isNotEmpty()) {
             val text = messages[(tapCount - 1).coerceAtLeast(0) % messages.size]
+            val gap = with(density) { 6.dp.roundToPx() }
+            val margin = with(density) { 12.dp.roundToPx() }
             Popup(
-                alignment = if (popupBelow) Alignment.TopEnd else Alignment.BottomCenter,
-                offset = IntOffset(0, if (popupBelow) yOffsetPx else -yOffsetPx),
+                popupPositionProvider = remember(popupBelow, gap, margin) { BubblePosition(popupBelow, gap, margin) },
                 onDismissRequest = { showPopup = false },
                 properties = PopupProperties(focusable = false),
             ) {

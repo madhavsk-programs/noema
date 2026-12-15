@@ -1,5 +1,10 @@
 package app.noema.family.ui.screens
 
+import androidx.compose.ui.text.font.FontWeight
+import app.noema.family.ui.SleepIndigo
+import app.noema.family.ui.botavatars.BotAvatarState
+import app.noema.family.ui.botavatars.BotAvatarType
+import app.noema.family.ui.botavatars.NoemaMascot
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -70,8 +75,23 @@ fun androidx.compose.foundation.lazy.LazyListScope.timelineItems(ui: UiData) {
         it.optString("type") == "detection" && it.optString("kind") == "cry" && it.optJSONObject("payload")?.optString("phase") == "start"
     }.distinctBy { it.optString("type") + it.optString("id") }
     if (items.isEmpty()) {
-        item { Text(stringResource(R.string.timeline_empty), Modifier.padding(32.dp), style = MaterialTheme.typography.titleMedium) }
+        item {
+            Column(Modifier.fillMaxWidth().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                NoemaMascot(BotAvatarType.CLOUD, listOf(stringResource(R.string.mq_timeline_empty)),
+                    state = BotAvatarState.SLEEPING, size = 56.dp, color = SleepIndigo)
+                Text(stringResource(R.string.timeline_empty), style = MaterialTheme.typography.titleMedium)
+            }
+        }
         return
+    }
+    item {
+        Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            NoemaMascot(BotAvatarType.STAR, listOf(stringResource(R.string.mq_timeline_1), stringResource(R.string.mq_timeline_2)),
+                size = 32.dp)
+            Text(stringResource(R.string.h_everything), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        }
     }
     items(items, key = { it.optString("type") + it.optString("id") }) { item ->
         TimelineRow(item, ui)

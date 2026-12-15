@@ -92,3 +92,30 @@ def test_fill_adds_missing_days_once(tmp_path):
     assert n_readings == 10 * 24 * 60 + 11 * 60  # 00:00-10:59 today
     assert {"temperature", "symptom"} <= kinds  # the cold ten days back
     assert again["days"] == [] and again["readings"] == again["care_logs"] == 0
+
+
+def test_cry_patterns_find_the_fussy_evening_and_the_reasons(tmp_path):
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+
+    from noema_backend.crying import cry_patterns
+    from noema_backend.models import Baby
+
+    db = Database(Settings(database_url=f"sqlite+aiosqlite:///{(tmp_path / 'd.db').as_posix()}"))
+    now = datetime(2026, 12, 15, 11, 0, tzinfo=ZoneInfo("Asia/Kolkata"))
+
+    async def run():
+        r = await seed(db, DemoConfig(days=14, end_date=date(2026, 12, 14), seed=7), reset=True, out_dir=tmp_path / "out")
+        async with db.sessionmaker() as s:
+            baby = await s.get(Baby, uuid.UUID(r["credentials"]["baby_id"]))
+            en = await cry_patterns(s, baby, 14, now, "en")
+            hi = await cry_patterns(s, baby, 14, now, "hi")
+        await db.dispose()
+        return en, hi
+
+    en, hi = asyncio.run(run())
+    assert 16 <= en["peak"]["start"] <= 18  # the 5-7 pm fussy period in the demo week
+    assert {x["label"] for x in en["reasons"]} >= {"hungry", "tired"}
+    assert en["episodes"]["count"] > 20 and len(en["by_hour"]) == 24
+    assert en["insights"] and "fussy time" in en["insights"][0]
+    assert "चिड़चिड़ा" in hi["insights"][0]

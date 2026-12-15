@@ -77,8 +77,9 @@ sealed interface Screen {
     data object Growth : Screen
     data object Milestones : Screen
     data object EmergencyCard : Screen
-    data object Ask : Screen
     data object VoiceNotes : Screen
+    data object CryPatterns : Screen
+    data object DoctorReport : Screen
     data object ParentVoice : Screen
     data object Settings : Screen
 }
@@ -151,8 +152,9 @@ private fun App() {
                     Screen.Growth -> app.noema.family.ui.screens.GrowthScreen { nav.back() }
                     Screen.Milestones -> app.noema.family.ui.screens.MilestonesScreen { nav.back() }
                     Screen.EmergencyCard -> app.noema.family.ui.screens.EmergencyCardScreen { nav.back() }
-                    Screen.Ask -> app.noema.family.ui.screens.AskScreen { nav.back() }
                     Screen.VoiceNotes -> app.noema.family.ui.screens.VoiceNotesScreen { nav.back() }
+                    Screen.CryPatterns -> app.noema.family.ui.screens.CryPatternsScreen { nav.back() }
+                    Screen.DoctorReport -> app.noema.family.ui.screens.DoctorReportScreen(nav) { nav.back() }
                     Screen.ParentVoice -> app.noema.family.ui.screens.ParentVoiceScreen { nav.back() }
                     Screen.Settings -> SettingsScreen(onBack = { nav.back() }, onLargeText = { largeText = it })
                 }

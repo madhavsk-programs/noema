@@ -158,8 +158,8 @@ fun RewindScreen(deviceId: String, title: String, onBack: () -> Unit) {
                     NoemaMascot(
                         type = BotAvatarType.MECH,
                         messages = listOf(
-                            if (loading) "Fetching that minute from the room phone…" else "Scrub back to any recent moment.",
-                            "Clips stay local on the room phone until picked.",
+                            if (loading) stringResource(R.string.mq_rewind_1) else stringResource(R.string.mq_rewind_2),
+                            stringResource(R.string.mq_rewind_3),
                         ),
                         state = if (loading) BotAvatarState.WORKING else BotAvatarState.DEFAULT,
                         size = 34.dp,

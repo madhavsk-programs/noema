@@ -43,6 +43,11 @@ class Session(context: Context) {
         get() = sp.getString("app_language", null)
         set(v) = sp.edit().putString("app_language", v).apply()
 
+    /** The AI tab reads each answer aloud (ElevenLabs voice when set up, else the phone's voice). */
+    var aiSpeak: Boolean
+        get() = sp.getBoolean("ai_speak", false)
+        set(v) = sp.edit().putBoolean("ai_speak", v).apply()
+
     /** Alerts stopped on this phone (no alarms, sounds or read-aloud) until the person starts them again. */
     var alertsPaused: Boolean
         get() = sp.getBoolean("alerts_paused", false)

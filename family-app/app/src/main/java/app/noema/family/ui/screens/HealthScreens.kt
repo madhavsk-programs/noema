@@ -1,5 +1,7 @@
 package app.noema.family.ui.screens
 
+import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.MedicalServices
 import android.app.DatePickerDialog
 import android.content.Intent
 import android.net.Uri
@@ -115,7 +117,7 @@ fun HealthScreen(nav: Navigator, onBack: (() -> Unit)?) {
     val healthMascot: @Composable () -> Unit = {
         NoemaMascot(
             type = BotAvatarType.PILL,
-            messages = listOf("Medicines, vaccines, growth, and records in one spot.", "Tap any tile to log or review."),
+            messages = listOf(stringResource(R.string.mq_health_1), stringResource(R.string.mq_health_2)),
             size = 34.dp,
             color = CalmGreen,
         )
@@ -123,6 +125,13 @@ fun HealthScreen(nav: Navigator, onBack: (() -> Unit)?) {
     Column(Modifier.fillMaxSize()) {
         if (onBack != null) BackBar(stringResource(R.string.health), onBack, mascot = healthMascot)
         Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            // The medical area's two front doors: everything for the doctor, and how the crying is going.
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                FrontDoor(stringResource(R.string.doctor_report), stringResource(R.string.doctor_report_sub), Icons.Filled.MedicalServices,
+                    MaterialTheme.colorScheme.primaryContainer, Modifier.weight(1f)) { nav.go(Screen.DoctorReport) }
+                if (ui.can("view_readings")) FrontDoor(stringResource(R.string.cry_patterns), stringResource(R.string.cry_patterns_sub),
+                    Icons.Filled.GraphicEq, Color(0xFFE8EAF6), Modifier.weight(1f)) { nav.go(Screen.CryPatterns) }
+            }
             HubButton(
                 label = stringResource(R.string.medicines),
                 icon = Icons.Filled.Medication,
@@ -136,7 +145,6 @@ fun HealthScreen(nav: Navigator, onBack: (() -> Unit)?) {
             }
             done?.let { Text(it, color = Ok, fontWeight = FontWeight.Bold, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
             AlertList(ui.openAlerts.filter { it.optString("category").startsWith("health:") || it.optString("category").startsWith("medicine:") })
-            if (ui.can("view_reports")) ReportShareCard()
             SectionTitle(stringResource(R.string.records))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 HubTile(stringResource(R.string.vaccines), Icons.Filled.Vaccines, Modifier.weight(1f)) { nav.go(Screen.Vaccines) }
@@ -156,7 +164,7 @@ fun HealthScreen(nav: Navigator, onBack: (() -> Unit)?) {
 
 /** The pre-visit report: share the PDF (WhatsApp, email…) or a link that works for 7 days. */
 @Composable
-private fun ReportShareCard() {
+internal fun ReportShareCard() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
@@ -193,6 +201,19 @@ private fun ReportShareCard() {
             SecondaryButton(stringResource(R.string.share_link), { shareLink() }, Modifier.fillMaxWidth(), enabled = !busy)
             if (busy) CircularProgressIndicator()
             error?.let { Text(it, color = Danger) }
+        }
+    }
+}
+
+/** A big entry card at the top of Health. */
+@Composable
+private fun FrontDoor(title: String, sub: String, icon: ImageVector, color: Color, modifier: Modifier, onClick: () -> Unit) {
+    Card(onClick = onClick, shape = MaterialTheme.shapes.extraLarge, colors = CardDefaults.cardColors(containerColor = color),
+        modifier = modifier.heightIn(min = 132.dp)) {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Icon(icon, null, tint = OrangeText, modifier = Modifier.size(36.dp))
+            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold, color = Ink)
+            Text(sub, style = MaterialTheme.typography.bodySmall, color = Muted, maxLines = 2)
         }
     }
 }
@@ -300,7 +321,7 @@ fun VaccinesScreen(onBack: () -> Unit) {
         BackBar(stringResource(R.string.vaccines), onBack) {
             NoemaMascot(
                 type = BotAvatarType.DROP,
-                messages = listOf("Tap any vaccine to mark it given or attach a photo.", "Upcoming visits stay sorted by age."),
+                messages = listOf(stringResource(R.string.mq_health_3), stringResource(R.string.mq_health_4)),
                 size = 34.dp,
             )
         }
@@ -396,7 +417,7 @@ fun GrowthScreen(onBack: () -> Unit) {
         BackBar(stringResource(R.string.growth), onBack) {
             NoemaMascot(
                 type = BotAvatarType.PEBBLE,
-                messages = listOf("WHO percentiles update with every check-in.", "Switch between weight, length, and head size."),
+                messages = listOf(stringResource(R.string.mq_health_5), stringResource(R.string.mq_health_6)),
                 size = 34.dp,
                 color = Orange,
             )
@@ -511,7 +532,7 @@ fun MilestonesScreen(onBack: () -> Unit) {
         BackBar(stringResource(R.string.milestones), onBack) {
             NoemaMascot(
                 type = BotAvatarType.STAR,
-                messages = listOf("Every baby grows at their own pace.", "Check off milestones as you spot them."),
+                messages = listOf(stringResource(R.string.mq_health_7), stringResource(R.string.mq_health_8)),
                 size = 34.dp,
             )
         }
@@ -584,7 +605,7 @@ fun EmergencyCardScreen(onBack: () -> Unit) {
         BackBar(stringResource(R.string.emergency_card), onBack) {
             NoemaMascot(
                 type = BotAvatarType.SQUARE,
-                messages = listOf("Key medical details ready for anyone helping.", "Toggle lock-screen copy for instant access."),
+                messages = listOf(stringResource(R.string.mq_health_9), stringResource(R.string.mq_health_10)),
                 size = 34.dp,
                 paused = true,
             )

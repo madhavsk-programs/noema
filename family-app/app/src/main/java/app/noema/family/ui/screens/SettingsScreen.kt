@@ -76,7 +76,7 @@ fun SettingsScreen(onBack: () -> Unit, onLargeText: (Boolean) -> Unit) {
         BackBar(stringResource(R.string.settings), onBack) {
             NoemaMascot(
                 type = BotAvatarType.HEXAGON,
-                messages = listOf("Tune alerts, privacy, and soothe rules here.", "Quiet hours keep late nights calm."),
+                messages = listOf(stringResource(R.string.mq_settings_1), stringResource(R.string.mq_settings_2)),
                 size = 34.dp,
             )
         }

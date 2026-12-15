@@ -133,7 +133,10 @@ async def speak(body: SpeakIn, user: m.User = Depends(current_user), session: As
 async def voice_status(user: m.User = Depends(current_user)):
     s = get_settings()
     return {"natural_voice": bool(s.elevenlabs_api_key), "translation": bool(s.gemini_api_key),
-            "reasoner": bool(s.reasoner_url)}
+            "reasoner": bool(s.reasoner_url),
+            # For the app's AI tab: which outside services are switched on.
+            "gemini": bool(s.gemini_api_key), "gemini_model": s.gemini_model if s.gemini_api_key else None,
+            "elevenlabs": bool(s.elevenlabs_api_key)}
 
 
 async def _parent_voice_id(session: AsyncSession, baby_id: uuid.UUID, prefer: uuid.UUID | None = None) -> str | None:
@@ -223,6 +226,8 @@ async def asset_file(asset_id: uuid.UUID, access: Access = Depends(baby_access),
 async def delete_asset(asset_id: uuid.UUID, access: Access = Depends(baby_access), session: AsyncSession = Depends(get_session)):
     access.require(Perm.send_commands)
     a = await _asset(session, access.baby_id, asset_id)
+    if a.created_by != access.user.id and access.role != "parent":  # a nanny can't delete a parent's recording
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "only parents can delete someone else's recording")
     Path(a.path).unlink(missing_ok=True)
     await session.delete(a)
     await session.commit()

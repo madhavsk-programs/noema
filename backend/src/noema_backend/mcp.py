@@ -360,6 +360,13 @@ def _tool_definitions_for_policy(policy: AccessPolicy) -> list[dict[str, Any]]:
                 {"baby_id": baby_id_prop},
             ),
             _tool_def(
+                "get_cry_patterns",
+                "Analyse the baby's crying over recent days: by hour of day, the fussy peak, night share, likely reasons "
+                "(hungry, tired, discomfort, pain, attention), episode counts and lengths, week-on-week change, and plain findings.",
+                {"baby_id": baby_id_prop, "days": {"type": "integer", "description": "How many days back (3-60, default 14)."},
+                 "lang": {"type": "string", "description": "Language code: en, hi, or ta."}},
+            ),
+            _tool_def(
                 "list_alerts",
                 "List recent NOEMA alerts filtered by status and role visibility.",
                 {
@@ -630,6 +637,18 @@ async def _execute_tool(
             return err or "access denied", True
         result = await get_home_endpoint(lang=args.get("lang"), access=access, session=session)
         return _json_ok(result)
+
+    if name == "get_cry_patterns":
+        if not policy.can_read_monitoring():
+            return f"connection scope '{policy.scope}' cannot read cry patterns", True
+        baby, _, err = await _resolve_baby_access(session, policy, args.get("baby_id"), Perm.view_readings)
+        if err or baby is None:
+            return err or "access denied", True
+        from .crying import cry_patterns
+
+        days = max(3, min(int(args.get("days") or 14), 60))
+        return _json_ok({"baby_id": str(baby.id), "baby_name": baby.name,
+                         **await cry_patterns(session, baby, days, now, str(args.get("lang") or "en"))})
 
     if name == "get_cry_context":
         if not policy.can_read_monitoring():

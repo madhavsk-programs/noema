@@ -17,7 +17,7 @@ data class BotColor(
     val b: Double,
     internal val hsl: Hsl? = null,
 ) {
-    internal data class Hsl(val h: Double, val s: Double, val l: Double)
+    data class Hsl(val h: Double, val s: Double, val l: Double)
 
     val composeColor: Color
         get() = Color(

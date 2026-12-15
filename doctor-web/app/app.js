@@ -159,7 +159,8 @@ async function renderBaby(id, tab) {
 // ---- overview
 
 async function tabOverview(el, id, s) {
-  const t = await api.get(`/v1/babies/${id}/trends?days=30`);
+  const [t, cp] = await Promise.all([api.get(`/v1/babies/${id}/trends?days=30`),
+    api.get(`/v1/babies/${id}/cry-patterns?days=14`).catch(() => null)]);
   el.innerHTML = `
     <div class="grid">
       <div class="card"><h2 style="margin-top:0">Why it's here</h2>
@@ -178,6 +179,7 @@ async function tabOverview(el, id, s) {
       <div class="card"><h3>Highest temperature (°C)</h3>${barChart(t.days, "temp_max", "#b3261e", "°C", 35)}</div>
       <div class="card"><h3>Wet diapers a day</h3>${barChart(t.days, "wet", "#1e6b34", "")}</div>
     </div>
+    ${cp ? cryPatterns(cp) : ""}
     <h2>Alerts (14 days)</h2>
     <div class="card">${s.alerts.length ? `<table><tr><th>When</th><th>Level</th><th>Alert</th><th>Status</th></tr>${s.alerts.map((a) =>
       `<tr><td>${time(a.ts)}</td><td><span class="badge b-${a.severity}">${a.severity}</span></td><td><b>${esc(a.title)}</b><br><span class="small">${esc(a.message)}</span></td><td>${esc(a.status)}</td></tr>`).join("")}</table>` : "<p>No alerts.</p>"}</div>`;
@@ -186,6 +188,37 @@ async function tabOverview(el, id, s) {
     const r = await fetch(`/v1/babies/${id}/photos/${a.dataset.photo}`, { headers: { Authorization: "Bearer " + api.token } });
     if (r.ok) window.open(URL.createObjectURL(await r.blob()), "_blank");
   }));
+}
+
+const REASON = { hungry: ["Hungry", "#f28c28"], tired: ["Tired", "#3f4a9e"], discomfort: ["Discomfort", "#7a5900"],
+  pain: ["Pain", "#b3261e"], attention: ["Wants company", "#2e7d4f"], unknown: ["Unclear", "#6b6058"] };
+
+/** Crying patterns (14 days): findings, crying by hour of day with the fussy peak, and what the cries sound like. */
+function cryPatterns(cp) {
+  const W = 480, H = 130, bw = W / 24, max = Math.max(0.1, ...cp.by_hour.map((h) => h.avg_min));
+  const peak = new Set([cp.peak.start, (cp.peak.start + 1) % 24]);
+  const bars = cp.by_hour.map((h, i) => {
+    const bh = Math.max(2, (H - 30) * h.avg_min / max);
+    return `<rect x="${i * bw + 2}" y="${H - 16 - bh}" width="${bw - 4}" height="${bh}" rx="3" fill="${peak.has(i) ? "#f28c28" : "#f6c79a"}"><title>${i}:00 · ${h.avg_min} min</title></rect>`;
+  }).join("");
+  const ticks = [[0, "12 am"], [6, "6 am"], [12, "12 pm"], [18, "6 pm"]].map(([i, l]) => `<text x="${i * bw + 2}" y="${H - 2}">${l}</text>`).join("");
+  const reasons = cp.reasons.slice().sort((a, b) => b.count - a.count).map((r) => {
+    const [name, color] = REASON[r.label] || [r.label, "#6b6058"];
+    return `<div class="row" style="gap:10px;align-items:center;margin:6px 0"><span style="width:120px">${name}</span>
+      <span style="flex:1;height:12px;border-radius:6px;background:${color}22"><span style="display:block;height:12px;border-radius:6px;width:${Math.round(r.share * 100)}%;background:${color}"></span></span>
+      <span class="small" style="width:70px">${Math.round(r.share * 100)}% · ${r.count}</span></div>`;
+  }).join("");
+  const ep = cp.episodes;
+  return `<h2>Crying patterns (14 days)</h2>
+    <div class="grid">
+      <div class="card"><h3>What NOEMA noticed</h3>${cp.insights.length ? `<ul class="reasons">${cp.insights.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : "<p>Not enough data yet.</p>"}
+        <p class="small">${ep.count} cries · ${ep.per_day} a day · average ${ep.avg_min ?? "–"} min · longest ${ep.longest_min ?? "–"} min ·
+          ${Math.round(cp.night_share * 100)}% at night${cp.this_week_avg_min != null ? ` · this week ${cp.this_week_avg_min} min/day (last week ${cp.last_week_avg_min ?? "–"})` : ""}</p></div>
+      <div class="card"><h3>Crying by hour of day (average minutes)</h3>
+        <svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Crying by hour; peak ${cp.peak.start}:00 to ${cp.peak.end}:00">${bars}${ticks}</svg></div>
+      <div class="card"><h3>What the cries sound like</h3>${reasons || "<p>No cry events.</p>"}
+        <p class="small">From the room phone's on-device sound model; a hint, not a diagnosis.</p></div>
+    </div>`;
 }
 
 function barChart(days, key, color, unit, floor = 0) {
@@ -209,7 +242,7 @@ function barChart(days, key, color, unit, floor = 0) {
 // ---- medicines
 
 async function tabMedicines(el, id) {
-  const [meds, adh] = await Promise.all([api.get(`/v1/babies/${id}/medicines?include_stopped=true`), api.get(`/v1/babies/${id}/adherence?days=7`)]);
+  const [meds, adh] = await Promise.all([api.get(`/v1/babies/${id}/medicines?include_stopped=true`), api.get(`/v1/babies/${id}/adherence?days=30`)]);
   const byName = Object.fromEntries(adh.medicines.map((a) => [a.name, a]));
   el.innerHTML = `
     <div class="row spread"><p class="muted">Changes reach the caregiver's phone within seconds.</p><button class="primary" id="add">Add medicine</button></div>
@@ -223,7 +256,7 @@ async function tabMedicines(el, id) {
         ${m.approved_by ? `<p class="small">Approved by ${esc(m.approved_by)} (${esc(m.approved_by_role)})</p>` : ""}
         ${(m.unclear || []).map((u) => `<p class="unclear">⚠ Check ${esc(u.field.replaceAll("_", " "))}${u.note ? ": " + esc(u.note) : ""}</p>`).join("")}
         ${(m.check || []).map((c) => `<p class="check-${c.level}">${c.level === "ok" ? "✓" : c.level === "check" ? "!" : "i"} ${esc(c.message)}</p>`).join("")}
-        ${a && a.planned ? `<p>Last 7 days: <b>${a.given} of ${a.planned}</b> doses given${a.refused ? `, ${a.refused} refused` : ""}${a.missed ? `, ${a.missed} missed` : ""}</p>` : ""}
+        ${a && a.planned ? `<p>Last 30 days: <b>${a.given} of ${a.planned}</b> doses given${a.refused ? `, ${a.refused} refused` : ""}${a.missed ? `, ${a.missed} missed` : ""}</p>` : ""}
         ${m.status === "stopped" ? "" : `<div class="row">
           ${m.status === "pending_review" ? `<button class="primary" data-approve="${m.id}">Approve</button>` : ""}
           <button data-edit="${m.id}">Edit</button>

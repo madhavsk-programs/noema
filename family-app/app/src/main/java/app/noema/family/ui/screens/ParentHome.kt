@@ -112,11 +112,32 @@ import org.json.JSONObject
 @Composable
 fun ParentHome(ui: UiData, nav: Navigator, listState: androidx.compose.foundation.lazy.LazyListState = androidx.compose.foundation.lazy.rememberLazyListState()) {
     val home = ui.home
-    val liveDevice = ui.devices.firstOrNull { it.optBoolean("online") } ?: ui.devices.firstOrNull()
+    val liveDevice = liveDeviceOf(ui)
+    LaunchedEffect(Unit) { while (true) { AppState.refreshHome(); delay(30_000) } }
+
+    LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp, 4.dp, 16.dp, 96.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        item { LiveHeroCard(ui, nav) }
+        item { StateAndHeadline(home) }
+        item { QuickActions(ui, nav, liveDevice) }
+        if (home != null) item { TodayRings(home) }
+        home?.optJSONArray("next")?.takeIf { it.length() > 0 }?.let { arr -> item { NextUp((0 until arr.length()).map { arr.getJSONObject(it) }) } }
+        item { AlertsBlock(ui) }
+    }
+}
+
+// ------------------------------------------------------------------ live hero
+
+/** The room phone to show live: one that is online, else the first. */
+internal fun liveDeviceOf(ui: UiData): JSONObject? = ui.devices.firstOrNull { it.optBoolean("online") } ?: ui.devices.firstOrNull()
+
+/** The live hero with its own fresh snapshot: a new picture from the room phone every 20 s while it is on screen. */
+@Composable
+internal fun LiveHeroCard(ui: UiData, nav: Navigator, modifier: Modifier = Modifier) {
+    val home = ui.home
+    val liveDevice = liveDeviceOf(ui)
     var snapshot by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(home?.optString("snapshot_id")) { home?.optString("snapshot_id")?.takeIf { it.isNotBlank() && it != "null" }?.let { snapshot = it } }
-    // Keep the hero fresh: a new snapshot from the room phone every 20 s while this screen is open,
-    // and the summary every 30 s (live events refresh it sooner).
     LaunchedEffect(liveDevice?.optString("id"), ui.can("send_commands")) {
         if (liveDevice == null || !ui.can("send_commands")) return@LaunchedEffect
         while (true) {
@@ -127,20 +148,10 @@ fun ParentHome(ui: UiData, nav: Navigator, listState: androidx.compose.foundatio
     LaunchedEffect(Unit) {
         AppState.clips.collect { c -> if (c.optString("kind") == "snapshot") snapshot = c.optString("clip_id") }
     }
-    LaunchedEffect(Unit) { while (true) { AppState.refreshHome(); delay(30_000) } }
-
-    LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp, 4.dp, 16.dp, 96.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        item { LiveHero(ui, home, snapshot, onOpen = { liveDevice?.let { nav.go(Screen.Live(it.optString("id"), it.optString("room"))) } }) }
-        item { StateAndHeadline(home, onAsk = if (ui.can("view_care_logs")) ({ nav.go(Screen.Ask) }) else null) }
-        item { QuickActions(ui, nav, liveDevice) }
-        if (home != null) item { TodayRings(home) }
-        home?.optJSONArray("next")?.takeIf { it.length() > 0 }?.let { arr -> item { NextUp((0 until arr.length()).map { arr.getJSONObject(it) }) } }
-        item { AlertsBlock(ui) }
+    Box(modifier) {
+        LiveHero(ui, home, snapshot, onOpen = { liveDevice?.let { nav.go(Screen.Live(it.optString("id"), it.optString("room"))) } })
     }
 }
-
-// ------------------------------------------------------------------ live hero
 
 @Composable
 private fun LiveHero(ui: UiData, home: JSONObject?, snapshot: String?, onOpen: () -> Unit) {
@@ -181,7 +192,7 @@ private fun LiveHero(ui: UiData, home: JSONObject?, snapshot: String?, onOpen: (
 // ------------------------------------------------------------------ state + AI line
 
 @Composable
-internal fun StateAndHeadline(home: JSONObject?, onAsk: (() -> Unit)? = null) {
+internal fun StateAndHeadline(home: JSONObject?) {
     val st = home?.optJSONObject("state")?.optString("state") ?: "unknown"
     val look = stateLook(st)
     val since = home?.optJSONObject("state")?.optString("since")?.takeIf { it.isNotBlank() && it != "null" }
@@ -192,18 +203,14 @@ internal fun StateAndHeadline(home: JSONObject?, onAsk: (() -> Unit)? = null) {
         "awake", "stirring" -> Triple(BotAvatarType.CLOVER, BotAvatarState.DEFAULT, Orange)
         else -> Triple(BotAvatarType.PEBBLE, BotAvatarState.DEFAULT, Color(0xFFCBBBA8))
     }
-    val quips = remember(st, headline, since) {
-        buildList {
-            headline?.let { add(it) }
-            when (st) {
-                "asleep" -> add("Shh… peaceful sleep in the nursery.")
-                "crying" -> add("Sounds like baby could use some comfort.")
-                "awake", "stirring" -> add("Wide awake and taking in the room.")
-                else -> add("Waiting for a clear view from the room phone.")
-            }
-            since?.let { add("In this state since ${localTime(it)}.") }
-        }
-    }
+    val stateQuip = stringResource(when (st) {
+        "asleep" -> R.string.mq_home_asleep
+        "crying" -> R.string.mq_home_crying
+        "awake", "stirring" -> R.string.mq_home_awake
+        else -> R.string.mq_home_unseen
+    })
+    val sinceQuip = since?.let { stringResource(R.string.mq_home_since, localTime(it)) }
+    val quips = listOfNotNull(stateQuip, sinceQuip)  // the headline is already on screen just below
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.semantics(mergeDescendants = true) {
         liveRegion = LiveRegionMode.Polite }) {
         NoemaMascot(
@@ -228,16 +235,13 @@ internal fun StateAndHeadline(home: JSONObject?, onAsk: (() -> Unit)? = null) {
     }
     home?.optString("headline")?.takeIf { it.isNotBlank() }?.let { line ->
         Spacer(Modifier.height(10.dp))
-        // NOEMA's one-line read of the day; tapping it opens Ask NOEMA.
+        // NOEMA's one-line read of the day (questions go to the AI tab).
         Row(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(MaterialTheme.colorScheme.primaryContainer)
-            .then(if (onAsk != null) Modifier.clickable(onClickLabel = stringResource(R.string.ask_noema), onClick = onAsk) else Modifier)
             .heightIn(min = 56.dp).padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Filled.AutoAwesome, null, tint = Orange)
             Spacer(Modifier.width(10.dp))
             Text(line, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onPrimaryContainer,
                 modifier = Modifier.weight(1f))
-            if (onAsk != null) Text(stringResource(R.string.h_ask), style = MaterialTheme.typography.labelLarge, color = Cream,
-                modifier = Modifier.clip(CircleShape).background(Ink).padding(horizontal = 14.dp, vertical = 8.dp))
         }
     }
 }
@@ -362,7 +366,7 @@ private fun AlertPill(a: JSONObject, onDetails: () -> Unit) {
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalMaterial3Api::class)
 @Composable
-private fun QuickActions(ui: UiData, nav: Navigator, liveDevice: JSONObject?) {
+internal fun QuickActions(ui: UiData, nav: Navigator, liveDevice: JSONObject?) {
     val scope = rememberCoroutineScope()
     var menu by remember { mutableStateOf(false) }
     var logging by remember { mutableStateOf(false) }

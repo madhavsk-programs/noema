@@ -458,6 +458,7 @@ async def ask_facts(session: AsyncSession, baby: m.Baby, question: str, now: dat
 class AskIn(BaseModel):
     question: str = Field(min_length=1, max_length=500)
     lang: str | None = None
+    assistant: bool = False  # asked in the app's AI tab: Gemini answers every question (still checked by the guard)
 
 
 @router.post("/babies/{baby_id}/ask")
@@ -469,5 +470,5 @@ async def ask(body: AskIn, access: Access = Depends(baby_access), session: Async
     facts = await ask_facts(session, baby, body.question.strip(), now)
     lang = lang_of(body.lang or access.user.language)
     # Open questions may use the larger fallback model; known intents stay on the Reasoner / templates.
-    w = await writer().write("answer", facts, lang, use_gemini=facts["intent"] == "unknown")
+    w = await writer().write("answer", facts, lang, use_gemini=body.assistant or facts["intent"] == "unknown")
     return {"answer": w.text, "intent": facts["intent"], "source": w.source, "lang": lang, "facts": facts["data"]}

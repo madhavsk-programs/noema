@@ -150,7 +150,7 @@ async def scenes():
 async def run_scene(name: str, access: Access = Depends(baby_access), session: AsyncSession = Depends(get_session),
                     fan: Fanout = Depends(get_fanout)):
     _require_demo()
-    access.require(Perm.send_commands)
+    access.require(Perm.manage_devices)  # stage tools are for the team (parents), not the nanny
     if name not in SCENES:
         raise HTTPException(status.HTTP_404_NOT_FOUND, f"unknown scene; try one of {', '.join(SCENES)}")
     b = access.baby_id
@@ -238,7 +238,7 @@ async def reset(access: Access = Depends(baby_access), session: AsyncSession = D
                 fan: Fanout = Depends(get_fanout)):
     """Close every open alert and stop sounds: a clean stage for the next run."""
     _require_demo()
-    access.require(Perm.send_commands)
+    access.require(Perm.manage_devices)  # stage tools are for the team (parents), not the nanny
     rows = (await session.execute(select(m.Alert).where(
         m.Alert.baby_id == access.baby_id, m.Alert.status.in_(("open", "escalated", "acknowledged"))))).scalars().all()
     for a in rows:

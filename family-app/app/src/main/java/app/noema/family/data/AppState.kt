@@ -130,26 +130,32 @@ object AppState {
         val me = a.me()
         // Load everything before switching to the home screen: setting `me` replaces the sign-in screen,
         // which cancels the coroutine this runs in (its scope belongs to that screen).
-        syncLanguage(me)
+        // Switching language restarts the screen, which would cancel this sign-in half way: switch only at the end.
+        val newLang = syncLanguage(me, restartNow = false)
         loadBabies(null)
         _ui.update { it.copy(signedIn = true, me = me, error = null) }
+        newLang?.let { _relaunch.value = it }
     }
 
     /** Tell the backend which language this person reads, so pushes and answers arrive in it. */
-    private suspend fun syncLanguage(me: JSONObject) {
-        val a = api ?: return
+    /** Returns the language the app must restart in (when not restarted right away), or null. */
+    private suspend fun syncLanguage(me: JSONObject, restartNow: Boolean = true): String? {
+        val a = api ?: return null
         // Only a language picked in NOEMA is sent: the phone's own language must not overwrite the person's choice
         // (the nanny's Hindi was replaced by an English emulator's locale).
         val chosen = session.appLanguage
         if (chosen != null && me.optString("language") != chosen) runCatching { a.patchMe(JSONObject().put("language", chosen)) }
         // A fresh device takes the person's own language (the nanny's tablet opens in Hindi).
         val theirs = me.optString("language")
+        var restart: String? = null
         if (chosen == null && theirs in setOf("en", "hi", "ta") && theirs != lang) {
             session.appLanguage = theirs
-            _relaunch.value = theirs
+            restart = theirs
         }
         val v = runCatching { a.voiceStatus() }.getOrNull()
         _ui.update { it.copy(voice = v) }
+        if (restart != null && restartNow) { _relaunch.value = restart; return null }
+        return restart
     }
 
     fun languageChanged(newLang: String) {
@@ -319,9 +325,10 @@ object AppState {
     fun feedback(alertId: String, useful: Boolean) = acknowledge(alertId, if (useful) "feedback_useful" else "feedback_not_useful")
 
     fun acknowledge(alertId: String, action: String = "with_baby") = scope.launch {
-        val id = ui.value.babyId
+        // The alarm screen can open before the app has loaded the baby: fall back to the saved one.
+        val id = ui.value.baby?.optString("id")?.ifBlank { null } ?: session.babyId ?: return@launch
         val e = Envelopes.alertUpdate(id, alertId, action)
-        runCatching { if (!sendLive(e)) api!!.sendEnvelope(id, e) }
+        runCatching { if (!sendLive(e)) api!!.sendEnvelope(id, e) }.onFailure { Log.w(TAG, "acknowledge failed", it) }
         if (action == "with_baby") _ui.update {
             it.copy(alerts = it.alerts.map { a ->
                 if (a.optString("alert_id") == alertId) JSONObject(a.toString()).put("status", "acknowledged") else a
