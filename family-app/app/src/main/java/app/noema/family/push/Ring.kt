@@ -49,7 +49,22 @@ import app.noema.family.ui.Orange
 object Ring {
     const val CHANNEL = "noema_ring"
 
+    /** The alert ringing now (the same alert arrives by push and by the live connection: ring once). */
+    @Volatile var ringing: String? = null
+    @Volatile internal var screen: java.lang.ref.WeakReference<RingActivity>? = null
+
+    /** Urgent and emergency alerts go straight to the full-screen alarm (no small notification first). */
+    fun isFullScreen(severity: String) = severity == "urgent" || severity == "emergency"
+
+    /** Stop the ring screen for this alert (someone is with the baby, or the alert is over). */
+    fun dismiss(alertId: String) {
+        if (alertId.isNotBlank() && ringing != null && ringing != alertId) return
+        screen?.get()?.closeFromElsewhere()
+    }
+
     fun show(context: Context, alertId: String, title: String, body: String) {
+        if (alertId.isNotBlank() && ringing == alertId && screen?.get() != null) return
+        ringing = alertId
         val nm = context.getSystemService(NotificationManager::class.java)
         if (nm.getNotificationChannel(CHANNEL) == null) {
             nm.createNotificationChannel(android.app.NotificationChannel(CHANNEL, context.getString(R.string.channel_ring),
@@ -107,6 +122,7 @@ class RingActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (Build.VERSION.SDK_INT >= 27) { setShowWhenLocked(true); setTurnScreenOn(true) }
+        Ring.screen = java.lang.ref.WeakReference(this)
         val alertId = intent.getStringExtra("alert_id").orEmpty()
         val title = intent.getStringExtra("title").orEmpty()
         val body = intent.getStringExtra("body").orEmpty()
@@ -150,8 +166,11 @@ class RingActivity : ComponentActivity() {
         ringtone?.stop()
         vibrator?.cancel()
         NotificationManagerCompat.from(this).cancel(Ring.RING_ID)
+        Ring.ringing = null
         finish()
     }
+
+    internal fun closeFromElsewhere() = runOnUiThread { close() }
 
     override fun onDestroy() {
         ringtone?.stop()

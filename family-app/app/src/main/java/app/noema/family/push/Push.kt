@@ -79,9 +79,11 @@ object Push {
      * (it kept ringing for seconds after "I'm with the baby"). Alarm-channel notifications from a push the system
      * showed while the app was closed are cancelled too, since their ids are not ours. */
     fun silence(alertId: String) {
+        Ring.dismiss(alertId)
         if (!::app.isInitialized) return
         val nm = app.getSystemService(NotificationManager::class.java)
         runCatching { nm.cancel(alertId.hashCode()) }
+        runCatching { nm.cancel(Ring.RING_ID) }
         runCatching { nm.activeNotifications.filter { it.notification.channelId == CHANNEL_URGENT }.forEach { nm.cancel(it.tag, it.id) } }
     }
 
@@ -131,6 +133,11 @@ class NoemaMessagingService : FirebaseMessagingService() {
                 Speaker.say((n?.title ?: data["title"].orEmpty()) + ". " + (n?.body ?: data["body"].orEmpty()))
             "ring" -> return Ring.show(this, data["alert_id"].orEmpty(), data["title"].orEmpty(), data["body"].orEmpty())
             "hospital" -> return Ring.hospital(this, data["title"].orEmpty(), data["body"].orEmpty())
+        }
+        val severity = data["severity"] ?: "urgent"
+        if (data["kind"] in setOf(null, "alert") && Ring.isFullScreen(severity)) {
+            return Ring.show(this, data["alert_id"] ?: message.messageId ?: "noema",
+                n?.title ?: data["title"] ?: getString(R.string.app_name), n?.body ?: data["body"].orEmpty())
         }
         Push.show(this, data["alert_id"] ?: message.messageId ?: "noema",
             n?.title ?: data["title"] ?: getString(R.string.app_name), n?.body ?: data["body"].orEmpty(),

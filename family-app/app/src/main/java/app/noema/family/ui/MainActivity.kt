@@ -175,6 +175,11 @@ private fun AlertBanner() {
             if (a.optString("severity") == "info") return@collect
             alert = a
             if (AppState.session.alertsPaused) return@collect  // shown in the app, but silently
+            if (app.noema.family.push.Ring.isFullScreen(a.optString("severity"))) {
+                alert = null  // the full-screen alarm takes over
+                app.noema.family.push.Ring.show(context, a.optString("alert_id"), a.optString("title"), a.optString("message"))
+                return@collect
+            }
             Push.show(context, a.optString("alert_id"), a.optString("title"), a.optString("message"), a.optString("severity"))
             if (AppState.session.speakAlerts) Speaker.say("${a.optString("title")}. ${a.optString("message")}")
         }

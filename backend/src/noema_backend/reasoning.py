@@ -134,7 +134,9 @@ async def push_alert(session: AsyncSession, env: AlertEnvelope, notifier: Notifi
         await notifier.send(PushMessage(
             tokens=tokens, title=t.title, body=t.message,
             data={"alert_id": str(a.alert_id), "baby_id": str(env.baby_id), "severity": a.severity.value, "kind": "alert"},
-            urgent=a.severity in (Severity.urgent, Severity.emergency)))
+            urgent=a.severity in (Severity.urgent, Severity.emergency),
+            # Urgent alerts wake the app itself, which opens the full-screen alarm (no small notification first).
+            data_only=a.severity in (Severity.urgent, Severity.emergency)))
     await session.commit()
 
 
