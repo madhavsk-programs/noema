@@ -585,4 +585,7 @@
     <string name="gem_q3">கடந்த 30 நாட்களிலிருந்து டாக்டர் மேத்தாவுக்கான கேள்விகளைத் தயாரியுங்கள்</string>
     <string name="gem_prompt">NOEMA இணைப்பைப் பயன்படுத்தி %1$s-இன் பதிவுகளைப் பார்த்து விரிவாகப் பதிலளி: %2$s</string>
     <string name="gem_copied">கேள்வி நகலெடுக்கப்பட்டது: Gemini-யில் இல்லையெனில் ஒட்டுங்கள்</string>
+    <string name="vs_stop_here">நிறுத்து</string>
+    <string name="vs_stop_room">அறையில் நிறுத்து</string>
+    <string name="vs_stopped">அறையில் நிறுத்தப்பட்டது</string>
 </resources>

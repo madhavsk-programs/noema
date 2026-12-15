@@ -294,7 +294,11 @@ fun ParentVoiceScreen(onBack: () -> Unit) {
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     val natural = ui.voice?.optBoolean("natural_voice") == true
-    suspend fun reload() { assets = runCatching { AppState.api!!.voiceAssets(ui.babyId) }.getOrDefault(emptyList()) }
+    var family by remember { mutableStateOf<JSONObject?>(null) }  // whose copied voice exists, if any
+    suspend fun reload() {
+        assets = runCatching { AppState.api!!.voiceAssets(ui.babyId) }.getOrDefault(emptyList())
+        family = runCatching { AppState.api!!.familyVoice(ui.babyId).optJSONObject("voice") }.getOrNull()
+    }
     LaunchedEffect(Unit) { reload() }
     fun play(id: String) = scope.launch {
         val ok = runCatching { AppState.sendCommand(JSONObject().put("action", "play_sound").put("sound", "parent_voice")
@@ -322,6 +326,18 @@ fun ParentVoiceScreen(onBack: () -> Unit) {
             }
             if (engines.isNotEmpty()) Text(stringResource(R.string.vs_engines, engines.joinToString(" · ")), color = Muted,
                 style = MaterialTheme.typography.labelLarge)
+            // Stop everything, here and in the nursery.
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = { AudioOut.stop(); NaturalVoice.stop() }, modifier = Modifier.weight(1f).heightIn(min = 52.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Danger, contentColor = Color.White)) {
+                    Icon(Icons.Filled.Stop, null); Spacer(Modifier.width(6.dp)); Text(stringResource(R.string.vs_stop_here), fontWeight = FontWeight.Bold)
+                }
+                if (ui.can("send_commands")) androidx.compose.material3.OutlinedButton(onClick = {
+                    scope.launch { message = runCatching { AppState.sendCommand(JSONObject().put("action", "stop_sound")) }.fold({ "stopped" }, { "!" + it.message }) }
+                }, modifier = Modifier.weight(1f).heightIn(min = 52.dp)) {
+                    Icon(Icons.Filled.Stop, null, tint = Danger); Spacer(Modifier.width(6.dp)); Text(stringResource(R.string.vs_stop_room), fontWeight = FontWeight.Bold)
+                }
+            }
             Text(stringResource(R.string.vs_step1), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer), modifier = Modifier.fillMaxWidth()) {
                 Text(stringResource(R.string.vs_script), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(16.dp))
@@ -348,26 +364,24 @@ fun ParentVoiceScreen(onBack: () -> Unit) {
                 }
             }
             Text(stringResource(R.string.vs_step2), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            val cloned = assets.any { it.optString("kind") == "recording" } && message != null && message != "saved" && !message!!.startsWith("!") ||
-                ui.voice?.optBoolean("voice_cloning") == true && assets.any { it.optString("kind") == "recording" }
+            val owner = family?.optString("speaker")?.takeIf { it.isNotBlank() && it != "null" }
+            fun make(song: String, voice: String) {
+                busy = true
+                scope.launch {
+                    val made = runCatching { AppState.api!!.makeLullaby(ui.babyId, song, voice) }
+                    message = made.fold({ "saved" }, { "!" + it.message })
+                    made.getOrNull()?.optString("id")?.let { playAsset(it) }  // play it here straight away
+                    busy = false; reload()
+                }
+            }
             listOf("twinkle" to R.string.lul_twinkle, "hush" to R.string.lul_hush, "rockabye" to R.string.lul_rockabye, "goodnight" to R.string.lul_goodnight)
                 .forEach { (song, label) ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(stringResource(label, ui.babyName), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-                        if (cloned) BigButton(stringResource(R.string.vs_in_voice, speaker.ifBlank { "?" }), {
-                            busy = true
-                            scope.launch {
-                                message = runCatching { AppState.api!!.makeLullaby(ui.babyId, song, "family") }.fold({ "saved" }, { "!" + it.message })
-                                busy = false; reload()
-                            }
-                        })
-                        if (natural) SecondaryButton(stringResource(R.string.vs_noema_voice), {
-                            busy = true
-                            scope.launch {
-                                message = runCatching { AppState.api!!.makeLullaby(ui.babyId, song, "noema") }.fold({ "saved" }, { "!" + it.message })
-                                busy = false; reload()
-                            }
-                        })
+                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(stringResource(label, ui.babyName), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (owner != null) BigButton(stringResource(R.string.vs_in_voice, owner), { make(song, "family") }, Modifier.weight(1f))
+                            if (natural) SecondaryButton(stringResource(R.string.vs_noema_voice), { make(song, "noema") }, Modifier.weight(1f))
+                        }
                     }
                 }
             if (!natural) Text(stringResource(R.string.natural_voice_off), color = Muted)
@@ -377,6 +391,7 @@ fun ParentVoiceScreen(onBack: () -> Unit) {
                     "cloned" -> stringResource(R.string.voice_saved_cloned)
                     "saved" -> stringResource(R.string.voice_saved)
                     "sent" -> stringResource(R.string.sent)
+                    "stopped" -> stringResource(R.string.vs_stopped)
                     else -> m.drop(1).ifBlank { stringResource(R.string.could_not_send) }
                 }, color = if (m.startsWith("!")) Danger else Ok, fontWeight = FontWeight.Bold,
                     modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
@@ -386,9 +401,15 @@ fun ParentVoiceScreen(onBack: () -> Unit) {
             assets.forEach { a ->
                 Card(colors = CardDefaults.cardColors(containerColor = Paper), modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text((if (a.optString("kind") == "soothe") stringResource(R.string.soothing_words) else stringResource(R.string.recording))
-                            + " · " + a.optString("by") + " · " + localTime(a.optString("created_at")), fontWeight = FontWeight.Bold)
-                        a.optString("text").takeIf { it.isNotBlank() && it != "null" }?.let { Text(it, color = Muted) }
+                        val text = a.optString("text").takeIf { it.isNotBlank() && it != "null" }
+                        val title = a.optString("title").takeIf { it.isNotBlank() && it != "null" }
+                        val lullaby = a.optString("kind") == "soothe" && title != null && text != null && !text.startsWith(title.take(20))
+                        Text((when {
+                            lullaby -> title!!
+                            a.optString("kind") == "soothe" -> stringResource(R.string.soothing_words)
+                            else -> stringResource(R.string.recording)
+                        }) + " · " + a.optString("by").substringBefore(" (") + " · " + localTime(a.optString("created_at")), fontWeight = FontWeight.Bold)
+                        if (!lullaby) text?.let { Text(it, color = Muted) }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             if (ui.can("send_commands")) BigButton(stringResource(R.string.play_in_room), { play(a.optString("id")) })
                             SecondaryButton(stringResource(R.string.listen), { scope.launch { playAsset(a.optString("id")) } }, icon = Icons.Filled.PlayArrow)

@@ -371,6 +371,21 @@ class LullabyIn(BaseModel):
     voice: str = Field(default="family", pattern="^(family|noema)$")  # the recorded family voice, or NOEMA's own voice
 
 
+@router.get("/babies/{baby_id}/voice/family")
+async def family_voice(access: Access = Depends(baby_access), session: AsyncSession = Depends(get_session)):
+    """Whose copied voice lullabies would use (the asker's own first), or null: the app labels the button with it."""
+    access.require(Perm.send_commands)
+    rows = (await session.execute(select(m.Membership.user_id, m.Membership.prefs, m.Membership.role, m.User.name)
+                                  .join(m.User, m.User.id == m.Membership.user_id).where(m.Membership.baby_id == access.baby_id))).all()
+    rows.sort(key=lambda r: (r[0] != access.user.id, r[2] != "parent"))
+    v = await _parent_voice(session, access.baby_id, access.user.id)
+    if v is None:
+        return {"voice": None}
+    who = next(((p or {}).get("voice_speaker") or name.split(" (")[0] for _, p, _, name in rows
+                if (p or {}).get(VOICE_KEYS[v[0]]) == v[1]), None)
+    return {"voice": {"engine": v[0], "speaker": who}}
+
+
 @router.get("/voice/lullabies")
 async def lullabies(user: m.User = Depends(current_user)):
     return [{"id": k, "title": t} for k, (t, _) in LULLABIES.items()]
@@ -386,9 +401,16 @@ async def make_lullaby(body: LullabyIn, access: Access = Depends(baby_access), s
         raise HTTPException(status.HTTP_409_CONFLICT, "record a voice first (30 seconds, in Voice studio)")
     baby = await session.get(m.Baby, access.baby_id)
     title, text = (x.format(name=baby.name) for x in LULLABIES[body.song])
-    audio = await sing(text, body.song, v)
     if v is None:
         title += " · NOEMA voice"
+    # The same lullaby in the same voice is made once: tapping again plays the one already saved.
+    same = (await session.execute(select(m.VoiceAsset).where(
+        m.VoiceAsset.baby_id == access.baby_id, m.VoiceAsset.kind == "soothe", m.VoiceAsset.title == title,
+        m.VoiceAsset.content_type == "audio/wav"))).scalars().first()
+    if same is not None and Path(same.path).exists():
+        names = {u.id: u.name for u in (await session.execute(select(m.User))).scalars()}
+        return _asset_out(same, names)
+    audio = await sing(text, body.song, v)
     a = _save(access.baby_id, audio, "audio/wav", kind="soothe", title=title, text=text, lang="en", created_by=access.user.id)
     session.add(a)
     await session.commit()

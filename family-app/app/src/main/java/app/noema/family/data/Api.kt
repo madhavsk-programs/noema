@@ -140,6 +140,7 @@ class Api(val server: String, @Volatile var token: String? = null) {
         upload("/v1/babies/$babyId/voice/recordings", m4a, buildMap {
             put("title", title); put("clone", "true"); put("consent", consent.toString()); speaker?.let { put("speaker", it) }
         }, "audio/mp4", "voice.m4a")
+    suspend fun familyVoice(babyId: String) = obj("GET", "/v1/babies/$babyId/voice/family")
     suspend fun makeLullaby(babyId: String, song: String, voice: String) =
         obj("POST", "/v1/babies/$babyId/voice/lullaby", JSONObject().put("song", song).put("voice", voice))
     suspend fun makeSoothe(babyId: String, lang: String) = obj("POST", "/v1/babies/$babyId/voice/soothe", JSONObject().put("lang", lang))

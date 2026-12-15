@@ -641,4 +641,7 @@
     <string name="gem_q3">Prepare questions for Dr. Mehta from the last 30 days</string>
     <string name="gem_prompt">Use the NOEMA connector to look at %1$s\'s records, then answer in detail: %2$s</string>
     <string name="gem_copied">Question copied: paste it in Gemini if it isn\'t already there</string>
+    <string name="vs_stop_here">Stop</string>
+    <string name="vs_stop_room">Stop in the nursery</string>
+    <string name="vs_stopped">Stopped in the nursery</string>
 </resources>
