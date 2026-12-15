@@ -1,5 +1,9 @@
 package app.noema.family.ui.screens
 
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.clickable
 import android.app.Activity
 import android.content.Intent
 import android.speech.RecognizerIntent
@@ -122,6 +126,8 @@ fun AiTab(ui: UiData, nav: Navigator) {
             item {
                 AiHeader(ui, busy, speak) { speak = !speak; AppState.session.aiSpeak = speak; if (!speak) NaturalVoice.stop() }
             }
+            if (ui.can("send_commands")) item { VoiceStudioCard { nav.go(Screen.ParentVoice) } }
+            item { GeminiDeepCard(ui) }
             item { AiTools(ui, nav) }
             if (chat.isEmpty()) item {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -203,7 +209,6 @@ private fun ServiceChip(name: String, on: Boolean) {
 private fun AiTools(ui: UiData, nav: Navigator) {
     val tools = buildList {
         add(Triple(R.string.voice_notes, Icons.Filled.RecordVoiceOver, Screen.VoiceNotes))
-        if (ui.can("send_commands")) add(Triple(R.string.your_voice, Icons.Filled.GraphicEq, Screen.ParentVoice))
         if (ui.can("manage_medicines")) add(Triple(R.string.scan_prescription, Icons.Filled.DocumentScanner, Screen.Medicines))
     }
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -238,6 +243,132 @@ private fun Bubble(m: AiMessage) {
                     IconButton(onClick = { NaturalVoice.say(m.text) }, modifier = Modifier.size(48.dp)) {
                         Icon(Icons.AutoMirrored.Filled.VolumeUp, stringResource(R.string.read_aloud))
                     }
+                }
+            }
+        }
+    }
+}
+
+
+// ------------------------------------------------------------------ ElevenLabs voice studio (big card)
+
+/** The voice studio, front and centre: sung lullabies (ElevenLabs) and lullabies in a family member's own voice. */
+@Composable
+private fun VoiceStudioCard(onOpen: () -> Unit) {
+    val t = androidx.compose.animation.core.rememberInfiniteTransition(label = "wave")
+    val phase by t.animateFloat(0f, (2 * Math.PI).toFloat(), androidx.compose.animation.core.infiniteRepeatable(
+        androidx.compose.animation.core.tween(1600, easing = androidx.compose.animation.core.LinearEasing)), label = "p")
+    Card(onClick = onOpen, shape = MaterialTheme.shapes.extraLarge, modifier = Modifier.fillMaxWidth()) {
+        Box(Modifier.fillMaxWidth().background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFFFFE6CC), Color(0xFFF7B267), Orange)))) {
+            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Filled.GraphicEq, null, tint = Ink, modifier = Modifier.size(32.dp))
+                    Spacer(Modifier.width(10.dp))
+                    Text(stringResource(R.string.vs_card_title), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold, color = Ink)
+                }
+                Text(stringResource(R.string.vs_card_sub), style = MaterialTheme.typography.bodyLarge, color = Ink)
+                // A soft moving waveform: the voice, singing.
+                androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(56.dp)) {
+                    val bars = 36
+                    val w = size.width / bars
+                    for (i in 0 until bars) {
+                        val a = (0.25f + 0.75f * kotlin.math.abs(kotlin.math.sin(phase + i * 0.45f) * kotlin.math.sin(i * 0.21f + 0.5f)))
+                        val h = size.height * a
+                        drawRoundRect(Ink.copy(alpha = 0.75f), topLeft = androidx.compose.ui.geometry.Offset(i * w + w * 0.2f, (size.height - h) / 2),
+                            size = androidx.compose.ui.geometry.Size(w * 0.6f, h), cornerRadius = androidx.compose.ui.geometry.CornerRadius(w, w))
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(R.string.lul_twinkle, R.string.lul_hush, R.string.lul_rockabye).forEach {
+                        Text(stringResource(it, ""), style = MaterialTheme.typography.labelLarge, color = Ink, maxLines = 1,
+                            modifier = Modifier.weight(1f).clip(CircleShape).background(Color.White.copy(alpha = 0.6f)).padding(horizontal = 10.dp, vertical = 6.dp))
+                    }
+                }
+                androidx.compose.material3.Button(onClick = onOpen, colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Ink, contentColor = Color.White),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) { Text(stringResource(R.string.vs_open), fontWeight = FontWeight.Bold) }
+            }
+        }
+    }
+}
+
+// ------------------------------------------------------------------ Gemini: deep questions through the NOEMA connector
+
+/** Drifting aurora glows and a breathing gradient sparkle (our own drawing, in the style of AI assistants). */
+@Composable
+private fun AuroraSpark(modifier: Modifier) {
+    val t = androidx.compose.animation.core.rememberInfiniteTransition(label = "aurora")
+    fun anim(ms: Int, label: String) = androidx.compose.animation.core.infiniteRepeatable<Float>(
+        androidx.compose.animation.core.tween(ms, easing = androidx.compose.animation.core.FastOutSlowInEasing),
+        androidx.compose.animation.core.RepeatMode.Reverse)
+    val a by t.animateFloat(0f, 1f, anim(5200, "a"), label = "a")
+    val b by t.animateFloat(0f, 1f, anim(6800, "b"), label = "b")
+    val pulse by t.animateFloat(0.86f, 1.08f, anim(1400, "p"), label = "p")
+    val spin by t.animateFloat(-12f, 12f, anim(3000, "s"), label = "s")
+    androidx.compose.foundation.Canvas(modifier) {
+        val w = size.width; val h = size.height
+        fun glow(c: Color, x: Float, y: Float, r: Float) = drawCircle(
+            androidx.compose.ui.graphics.Brush.radialGradient(listOf(c.copy(alpha = 0.55f), Color.Transparent), center = androidx.compose.ui.geometry.Offset(x, y), radius = r),
+            radius = r, center = androidx.compose.ui.geometry.Offset(x, y))
+        glow(Color(0xFF3B5BFF), w * (0.25f + 0.2f * a), h * (0.35f + 0.25f * b), w * 0.55f)
+        glow(Color(0xFF16A36A), w * (0.75f - 0.2f * b), h * (0.75f - 0.2f * a), w * 0.45f)
+        glow(Color(0xFFE5484D), w * (0.7f - 0.15f * a), h * (0.2f + 0.15f * b), w * 0.35f)
+        // The sparkle: a four-point star with a multicolour gradient and a soft halo.
+        val cx = w / 2; val cy = h * 0.45f; val r = minOf(w, h) * 0.16f * pulse
+        drawCircle(androidx.compose.ui.graphics.Brush.radialGradient(listOf(Color.White.copy(alpha = 0.35f), Color.Transparent),
+            center = androidx.compose.ui.geometry.Offset(cx, cy), radius = r * 2.2f), radius = r * 2.2f, center = androidx.compose.ui.geometry.Offset(cx, cy))
+        val path = androidx.compose.ui.graphics.Path().apply {
+            moveTo(cx, cy - r)
+            quadraticTo(cx, cy, cx + r * 0.78f, cy); quadraticTo(cx, cy, cx, cy + r)
+            quadraticTo(cx, cy, cx - r * 0.78f, cy); quadraticTo(cx, cy, cx, cy - r); close()
+        }
+        rotate(spin, androidx.compose.ui.geometry.Offset(cx, cy)) {
+            drawPath(path, androidx.compose.ui.graphics.Brush.sweepGradient(
+                listOf(Color(0xFF4C8DFF), Color(0xFFB36BFF), Color(0xFFFF5C8A), Color(0xFFFFB347), Color(0xFF34C77B), Color(0xFF4C8DFF)),
+                center = androidx.compose.ui.geometry.Offset(cx, cy)))
+        }
+    }
+}
+
+@Composable
+private fun GeminiDeepCard(ui: UiData) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var q by remember { mutableStateOf("") }
+    fun openGemini(question: String) {
+        if (question.isBlank()) return
+        val prompt = context.getString(R.string.gem_prompt, ui.babyName, question.trim())
+        val cm = context.getSystemService(android.content.ClipboardManager::class.java)
+        cm?.setPrimaryClip(android.content.ClipData.newPlainText("NOEMA question", prompt))
+        val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, prompt)
+            .setPackage("com.google.android.apps.bard").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val ok = runCatching { context.startActivity(send) }.isSuccess
+        if (!ok) runCatching {
+            context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://gemini.google.com/app")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
+        android.widget.Toast.makeText(context, R.string.gem_copied, android.widget.Toast.LENGTH_LONG).show()
+    }
+    Card(shape = MaterialTheme.shapes.extraLarge, colors = CardDefaults.cardColors(containerColor = Color(0xFF0B0D17)), modifier = Modifier.fillMaxWidth()) {
+        Box(Modifier.fillMaxWidth()) {
+            AuroraSpark(Modifier.matchParentSize())
+            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Spacer(Modifier.height(96.dp))
+                Text(stringResource(R.string.gem_title), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold, color = Color.White)
+                Text(stringResource(R.string.gem_sub, ui.babyName), style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.8f))
+                Row(Modifier.fillMaxWidth().clip(CircleShape).background(Color(0xFF1E2233)).padding(start = 16.dp, end = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    androidx.compose.foundation.text.BasicTextField(q, { q = it }, singleLine = true,
+                        textStyle = MaterialTheme.typography.bodyLarge.copy(color = Color.White),
+                        cursorBrush = androidx.compose.ui.graphics.SolidColor(Color.White),
+                        modifier = Modifier.weight(1f).padding(vertical = 14.dp),
+                        decorationBox = { inner -> if (q.isEmpty()) Text(stringResource(R.string.gem_hint), color = Color.White.copy(alpha = 0.5f)); inner() })
+                    IconButton(onClick = { openGemini(q) }, enabled = q.isNotBlank()) {
+                        Icon(Icons.AutoMirrored.Filled.Send, stringResource(R.string.send), tint = if (q.isNotBlank()) Color.White else Color.White.copy(alpha = 0.4f))
+                    }
+                }
+                listOf(R.string.gem_q1, R.string.gem_q2, R.string.gem_q3).forEach { id ->
+                    val text = stringResource(id, ui.babyName)
+                    Text(text, style = MaterialTheme.typography.bodyMedium, color = Color.White,
+                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color.White.copy(alpha = 0.08f))
+                            .clickable { openGemini(text) }.padding(horizontal = 14.dp, vertical = 10.dp))
                 }
             }
         }

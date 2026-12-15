@@ -10,6 +10,7 @@ from noema_backend.config import get_settings
 
 GEMINI_REPLY = {"candidates": [{"content": {"role": "model", "parts": [{"text": "Aarav's feeds look normal for him today."}]}}]}
 MP3 = b"ID3\x04fake-mp3-bytes"
+WAV = b"RIFF\x00\x00\x00\x00WAVEfmt " + b"\x00" * 20 + b"data\xff\xff\xff\xff" + b"\x10\x00" * 4800  # 0.2 s
 
 
 @pytest.fixture
@@ -102,6 +103,8 @@ def pocket(monkeypatch, tmp_path):
                 return httpx.Response(503, json={"detail": "voice cloning needs HF_TOKEN"})
             return httpx.Response(201, json={"name": "noema_abc", "type": "custom"})
         if path == "/tts":
+            if json.loads(request.content).get("format") == "wav":
+                return httpx.Response(200, content=WAV, headers={"content-type": "audio/wav"})
             return httpx.Response(200, content=MP3, headers={"content-type": "audio/mpeg"})
         return httpx.Response(404)
 
@@ -130,8 +133,9 @@ def test_pocket_tts_voice_studio_and_lullaby(client, family, pocket):
     lul = client.post(f"/v1/babies/{b}/voice/lullaby", headers=h, json={"song": "twinkle"}).json()
     assert lul["kind"] == "soothe" and lul["title"].startswith("Twinkle")
     sent = json.loads(calls[-1].content)
-    assert calls[-1].url.path == "/tts" and sent["voice"] == "noema_abc" and "little star" in sent["text"]
-    assert client.get(f"/v1/device/voice/{lul['id']}", headers=family["dh"]).content == MP3  # the nursery can play it
+    assert calls[-1].url.path == "/tts" and sent["voice"] == "noema_abc" and "little star" in sent["text"] and sent["format"] == "wav"
+    song = client.get(f"/v1/device/voice/{lul['id']}", headers=family["dh"]).content  # the nursery can play it
+    assert song[:4] == b"RIFF" and len(song) > 24_000 * 2 * 3  # voice over the music box (lead-in and tail)
     # Hindi text: the English-only voice says so, and the app reads it with the phone's voice instead
     assert client.post("/v1/voice/speak", headers=h, json={"text": "सो जाओ"}).status_code == 503
 

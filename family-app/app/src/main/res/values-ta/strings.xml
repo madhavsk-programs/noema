@@ -574,4 +574,15 @@
     <string name="lul_goodnight">இனிய இரவு, %1$s</string>
     <string name="vs_in_voice">%1$s குரல்</string>
     <string name="vs_noema_voice">NOEMA குரல்</string>
+    <string name="vs_card_title">ElevenLabs குரல் ஸ்டுடியோ</string>
+    <string name="vs_card_sub">பாடிய தாலாட்டுகள், உங்கள் சொந்தக் குரலிலும்</string>
+    <string name="vs_open">குரல் ஸ்டுடியோவைத் திற</string>
+    <string name="gem_title">Gemini-யிடம் விரிவாகக் கேளுங்கள்</string>
+    <string name="gem_sub">NOEMA இணைப்பு வழியாக %1$s-இன் பதிவுகளிலிருந்து விரிவான பதில்கள்</string>
+    <string name="gem_hint">Gemini-யிடம் கேள்</string>
+    <string name="gem_q1">இந்த வாரமும் கடந்த வாரமும் %1$s-இன் தூக்கத்தை ஒப்பிட்டு மாற்றத்தை விளக்குங்கள்</string>
+    <string name="gem_q2">%1$s-இன் இரவு அழுகை பல், உணவு அல்லது தூக்கத்துடன் தொடர்புடையதா?</string>
+    <string name="gem_q3">கடந்த 30 நாட்களிலிருந்து டாக்டர் மேத்தாவுக்கான கேள்விகளைத் தயாரியுங்கள்</string>
+    <string name="gem_prompt">NOEMA இணைப்பைப் பயன்படுத்தி %1$s-இன் பதிவுகளைப் பார்த்து விரிவாகப் பதிலளி: %2$s</string>
+    <string name="gem_copied">கேள்வி நகலெடுக்கப்பட்டது: Gemini-யில் இல்லையெனில் ஒட்டுங்கள்</string>
 </resources>

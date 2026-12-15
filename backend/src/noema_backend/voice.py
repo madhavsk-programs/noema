@@ -334,6 +334,38 @@ LULLABIES = {
 }
 
 
+async def sing(text: str, song: str, voice: tuple[str, str] | None) -> bytes:
+    """A lullaby as a WAV: sung softly by ElevenLabs v3 (singing directions), or read in the family's copied voice by
+    Pocket TTS (it cannot sing), over a music-box tune. Cached, so the same lullaby never costs credits twice."""
+    from .lullaby import mix_wav, pcm16_from_wav
+
+    s = get_settings()
+    engine, vid = voice if voice else (voice_engine(), None)
+    if engine is None:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "natural voice isn't set up (no voice engine)")
+    key = hashlib.sha256(f"sing|{engine}|{vid}|{song}|{text}".encode()).hexdigest()[:32]
+    cache = voice_dir() / "cache" / f"{key}.wav"
+    if cache.exists():
+        return cache.read_bytes()
+    async with httpx.AsyncClient(timeout=120) as c:
+        if engine == "elevenlabs":
+            sung = "[sings softly] " + text.replace(". ", ". [sings softly] ") + " [humming]"
+            r = await c.post(f"{ELEVEN}/text-to-speech/{vid or s.elevenlabs_voice_id}", params={"output_format": "pcm_24000"},
+                             headers={"xi-api-key": s.elevenlabs_api_key}, json={"text": sung, "model_id": "eleven_v3"})
+            pcm = r.content
+        else:
+            r = await c.post(s.tts_url.rstrip("/") + "/tts", headers=_pocket_headers(),
+                             json={"text": text, "voice": vid or s.tts_voice, "format": "wav"})
+            pcm = pcm16_from_wav(r.content)
+    if r.status_code != 200:
+        log.warning("%s sing %s: %s", engine, r.status_code, r.text[:300])
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, f"voice service failed ({r.status_code})")
+    wav = mix_wav(pcm, song)
+    cache.parent.mkdir(parents=True, exist_ok=True)
+    cache.write_bytes(wav)
+    return wav
+
+
 class LullabyIn(BaseModel):
     song: str = Field(pattern="^(twinkle|hush|rockabye|goodnight)$")
     voice: str = Field(default="family", pattern="^(family|noema)$")  # the recorded family voice, or NOEMA's own voice
@@ -354,10 +386,10 @@ async def make_lullaby(body: LullabyIn, access: Access = Depends(baby_access), s
         raise HTTPException(status.HTTP_409_CONFLICT, "record a voice first (30 seconds, in Voice studio)")
     baby = await session.get(m.Baby, access.baby_id)
     title, text = (x.format(name=baby.name) for x in LULLABIES[body.song])
-    audio = await (tts(text, v[1], v[0]) if v else tts(text))
+    audio = await sing(text, body.song, v)
     if v is None:
         title += " · NOEMA voice"
-    a = _save(access.baby_id, audio, "audio/mpeg", kind="soothe", title=title, text=text, lang="en", created_by=access.user.id)
+    a = _save(access.baby_id, audio, "audio/wav", kind="soothe", title=title, text=text, lang="en", created_by=access.user.id)
     session.add(a)
     await session.commit()
     return _asset_out(a, {access.user.id: access.user.name})

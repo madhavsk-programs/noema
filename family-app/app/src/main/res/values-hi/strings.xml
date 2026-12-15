@@ -615,4 +615,15 @@
     <string name="lul_goodnight">शुभ रात्रि, %1$s</string>
     <string name="vs_in_voice">%1$s की आवाज़</string>
     <string name="vs_noema_voice">NOEMA आवाज़</string>
+    <string name="vs_card_title">ElevenLabs वॉइस स्टूडियो</string>
+    <string name="vs_card_sub">गाई गई लोरियाँ, और आपकी अपनी आवाज़ में लोरियाँ</string>
+    <string name="vs_open">वॉइस स्टूडियो खोलें</string>
+    <string name="gem_title">Gemini से विस्तार में पूछें</string>
+    <string name="gem_sub">NOEMA कनेक्टर से %1$s के रिकॉर्ड पर विस्तृत जवाब</string>
+    <string name="gem_hint">Gemini से पूछें</string>
+    <string name="gem_q1">इस हफ़्ते और पिछले हफ़्ते %1$s की नींद की तुलना करें और बदलाव समझाएँ</string>
+    <string name="gem_q2">क्या %1$s का रात का रोना दाँत, दूध या झपकी से जुड़ा है?</string>
+    <string name="gem_q3">पिछले 30 दिनों से डॉ. मेहता के लिए सवाल तैयार करें</string>
+    <string name="gem_prompt">NOEMA कनेक्टर से %1$s के रिकॉर्ड देखें, फिर विस्तार से जवाब दें: %2$s</string>
+    <string name="gem_copied">सवाल कॉपी हो गया: Gemini में न दिखे तो पेस्ट करें</string>
 </resources>

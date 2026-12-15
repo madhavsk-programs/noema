@@ -630,4 +630,15 @@
     <string name="lul_goodnight">Goodnight, %1$s</string>
     <string name="vs_in_voice">%1$s\'s voice</string>
     <string name="vs_noema_voice">NOEMA voice</string>
+    <string name="vs_card_title">ElevenLabs voice studio</string>
+    <string name="vs_card_sub">Sung lullabies, and lullabies in your own voice</string>
+    <string name="vs_open">Open the voice studio</string>
+    <string name="gem_title">Ask Gemini in depth</string>
+    <string name="gem_sub">Detailed answers from %1$s\'s records, through the NOEMA connector</string>
+    <string name="gem_hint">Ask Gemini</string>
+    <string name="gem_q1">Compare %1$s\'s sleep this week with last week and explain the change</string>
+    <string name="gem_q2">Is %1$s\'s night crying linked to teething, feeds or naps?</string>
+    <string name="gem_q3">Prepare questions for Dr. Mehta from the last 30 days</string>
+    <string name="gem_prompt">Use the NOEMA connector to look at %1$s\'s records, then answer in detail: %2$s</string>
+    <string name="gem_copied">Question copied: paste it in Gemini if it isn\'t already there</string>
 </resources>

@@ -196,7 +196,11 @@ private fun RecordButton(label: String, maxSeconds: Long = 0, enabled: Boolean =
 
 private suspend fun playAsset(assetId: String) {
     val bytes = runCatching { AppState.api!!.bytes("/v1/babies/${AppState.ui.value.babyId}/voice/assets/$assetId/file") }.getOrNull() ?: return
-    val ext = if (bytes.size > 3 && bytes[0] == 'I'.code.toByte() && bytes[1] == 'D'.code.toByte()) "mp3" else "m4a"
+    val ext = when {
+        bytes.size > 3 && bytes[0] == 'I'.code.toByte() && bytes[1] == 'D'.code.toByte() -> "mp3"
+        bytes.size > 3 && bytes[0] == 'R'.code.toByte() && bytes[1] == 'I'.code.toByte() -> "wav"  // sung lullabies
+        else -> "m4a"
+    }
     AudioOut.play(bytes, ext)
 }
 
