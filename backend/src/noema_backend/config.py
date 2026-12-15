@@ -39,8 +39,13 @@ class Settings(BaseSettings):
     reasoner_api_key: str | None = None
     # ElevenLabs: natural voices, the parent's own voice, spoken voice-note translations.
     elevenlabs_api_key: str | None = None
-    elevenlabs_voice_id: str = "21m00Tcm4TlvDq8ikWAM"  # a stock voice for when no parent voice is set up
+    elevenlabs_voice_id: str = "EXAVITQu4vr4xnSDxMaL"  # "Sarah, mature and reassuring": a premade voice the free plan allows
     elevenlabs_model: str = "eleven_multilingual_v2"  # speaks English, Hindi and Tamil
+    # Open-source voice engine used when there is no ElevenLabs key: a Kyutai Pocket TTS server
+    # (e.g. https://tts.example.org). English only; clones a voice from a short recording.
+    tts_url: str | None = None
+    tts_api_key: str | None = None
+    tts_voice: str = "alba"  # a stock voice for when no parent voice is set up
 
     @property
     def is_postgres(self) -> bool:

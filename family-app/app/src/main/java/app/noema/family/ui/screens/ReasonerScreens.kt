@@ -157,7 +157,7 @@ private fun sourceLabel(source: String) = when (source) {
 
 /** One big record button: tap to start, tap to stop. Asks for the microphone the first time. */
 @Composable
-private fun RecordButton(label: String, onRecorded: (ByteArray) -> Unit) {
+private fun RecordButton(label: String, maxSeconds: Long = 0, enabled: Boolean = true, onRecorded: (ByteArray) -> Unit) {
     val context = LocalContext.current
     val recorder = remember { VoiceRecorder(context) }
     var recording by remember { mutableStateOf(false) }
@@ -165,7 +165,13 @@ private fun RecordButton(label: String, onRecorded: (ByteArray) -> Unit) {
     val mic = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
         if (ok) recording = recorder.start()
     }
-    LaunchedEffect(recording) { while (recording) { seconds = recorder.seconds; delay(250) } }
+    LaunchedEffect(recording) {
+        while (recording) {
+            seconds = recorder.seconds
+            if (maxSeconds > 0 && seconds >= maxSeconds) { recording = false; recorder.stop()?.let(onRecorded); break }
+            delay(250)
+        }
+    }
     Button(
         onClick = {
             if (recording) {
@@ -176,6 +182,7 @@ private fun RecordButton(label: String, onRecorded: (ByteArray) -> Unit) {
                 recording = recorder.start()
             } else mic.launch(Manifest.permission.RECORD_AUDIO)
         },
+        enabled = enabled || recording,
         modifier = Modifier.fillMaxWidth().height(72.dp),
         colors = ButtonDefaults.buttonColors(containerColor = if (recording) Danger else Ink, contentColor = Color.White),
     ) {
@@ -183,6 +190,8 @@ private fun RecordButton(label: String, onRecorded: (ByteArray) -> Unit) {
         Spacer(Modifier.width(8.dp))
         Text(if (recording) stringResource(R.string.stop_recording, seconds) else label, fontSize = 20.sp, fontWeight = FontWeight.Bold)
     }
+    if (recording && maxSeconds > 0) androidx.compose.material3.LinearProgressIndicator(
+        progress = { (seconds.toFloat() / maxSeconds).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth().height(8.dp))
 }
 
 private suspend fun playAsset(assetId: String) {
@@ -275,6 +284,7 @@ private fun VoiceNoteCard(n: JSONObject) {
 @Composable
 fun ParentVoiceScreen(onBack: () -> Unit) {
     val ui by AppState.ui.collectAsStateWithLifecycle()
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var assets by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
     var busy by remember { mutableStateOf(false) }
@@ -300,24 +310,62 @@ fun ParentVoiceScreen(onBack: () -> Unit) {
             )
         }
         Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(stringResource(R.string.your_voice_hint), style = MaterialTheme.typography.bodyLarge)
-            RecordButton(stringResource(R.string.record_soothing)) { audio ->
+            // Voice studio: read the script for 30 seconds; with consent, the voice is copied (ElevenLabs if the plan
+            // allows, else the open-source Kyutai Pocket TTS) so NOEMA can read lullabies in it.
+            val engines = buildList {
+                if (ui.voice?.optBoolean("elevenlabs") == true) add("ElevenLabs" + (ui.voice?.optString("elevenlabs_tier")?.takeIf { it.isNotBlank() && it != "null" }?.let { " ($it)" } ?: ""))
+                if (ui.voice?.optBoolean("pocket_tts") == true) add("Kyutai Pocket TTS (open source)")
+            }
+            if (engines.isNotEmpty()) Text(stringResource(R.string.vs_engines, engines.joinToString(" · ")), color = Muted,
+                style = MaterialTheme.typography.labelLarge)
+            Text(stringResource(R.string.vs_step1), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer), modifier = Modifier.fillMaxWidth()) {
+                Text(stringResource(R.string.vs_script), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(16.dp))
+            }
+            var speaker by remember { mutableStateOf(ui.me?.optString("name")?.substringBefore(" (").orEmpty()) }
+            var consent by remember { mutableStateOf(false) }
+            androidx.compose.material3.OutlinedTextField(speaker, { speaker = it }, label = { Text(stringResource(R.string.vs_whose)) },
+                singleLine = true, modifier = Modifier.fillMaxWidth())
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                androidx.compose.material3.Checkbox(consent, { consent = it })
+                Text(stringResource(R.string.vs_consent), style = MaterialTheme.typography.bodyMedium)
+            }
+            RecordButton(stringResource(R.string.vs_record30), maxSeconds = 30, enabled = consent && speaker.isNotBlank()) { audio ->
                 busy = true
                 scope.launch {
-                    message = runCatching { AppState.api!!.addRecording(ui.babyId, audio, "Soothing") }
-                        .fold({ if (it.optBoolean("voice_cloned")) "cloned" else "saved" }, { "!" + it.message })
+                    message = runCatching { AppState.api!!.addRecording(ui.babyId, audio, speaker.ifBlank { "Soothing" }, speaker, consent) }
+                        .fold({ when {
+                            it.optBoolean("voice_cloned") -> "cloned"
+                            it.optString("why_not") == "cloning_off" -> "!" + context.getString(R.string.vs_cloning_off)
+                            else -> "saved"
+                        } }, { "!" + it.message })
                     busy = false
                     reload()
                 }
             }
-            if (natural && ui.role == "parent") SecondaryButton(stringResource(R.string.make_soothing_words), {
-                busy = true
-                scope.launch {
-                    message = runCatching { AppState.api!!.makeSoothe(ui.babyId, AppState.lang) }.fold({ "saved" }, { "!" + it.message })
-                    busy = false
-                    reload()
+            Text(stringResource(R.string.vs_step2), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            val cloned = assets.any { it.optString("kind") == "recording" } && message != null && message != "saved" && !message!!.startsWith("!") ||
+                ui.voice?.optBoolean("voice_cloning") == true && assets.any { it.optString("kind") == "recording" }
+            listOf("twinkle" to R.string.lul_twinkle, "hush" to R.string.lul_hush, "rockabye" to R.string.lul_rockabye, "goodnight" to R.string.lul_goodnight)
+                .forEach { (song, label) ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(stringResource(label, ui.babyName), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                        if (cloned) BigButton(stringResource(R.string.vs_in_voice, speaker.ifBlank { "?" }), {
+                            busy = true
+                            scope.launch {
+                                message = runCatching { AppState.api!!.makeLullaby(ui.babyId, song, "family") }.fold({ "saved" }, { "!" + it.message })
+                                busy = false; reload()
+                            }
+                        })
+                        if (natural) SecondaryButton(stringResource(R.string.vs_noema_voice), {
+                            busy = true
+                            scope.launch {
+                                message = runCatching { AppState.api!!.makeLullaby(ui.babyId, song, "noema") }.fold({ "saved" }, { "!" + it.message })
+                                busy = false; reload()
+                            }
+                        })
+                    }
                 }
-            }, Modifier.fillMaxWidth())
             if (!natural) Text(stringResource(R.string.natural_voice_off), color = Muted)
             if (busy) CircularProgressIndicator()
             message?.let { m ->

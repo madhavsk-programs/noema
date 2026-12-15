@@ -203,7 +203,7 @@ private fun ServiceChip(name: String, on: Boolean) {
 private fun AiTools(ui: UiData, nav: Navigator) {
     val tools = buildList {
         add(Triple(R.string.voice_notes, Icons.Filled.RecordVoiceOver, Screen.VoiceNotes))
-        if (ui.role == "parent") add(Triple(R.string.your_voice, Icons.Filled.GraphicEq, Screen.ParentVoice))
+        if (ui.can("send_commands")) add(Triple(R.string.your_voice, Icons.Filled.GraphicEq, Screen.ParentVoice))
         if (ui.can("manage_medicines")) add(Triple(R.string.scan_prescription, Icons.Filled.DocumentScanner, Screen.Medicines))
     }
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {

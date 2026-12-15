@@ -13,6 +13,20 @@ from noema_backend.notify import LogNotifier
 
 
 @pytest.fixture(autouse=True)
+def _no_real_services(monkeypatch):
+    """Tests never call ElevenLabs, Gemini, Pocket TTS or a Reasoner, whatever .env holds (tests that need one
+    set a fake key and answer with saved responses)."""
+    from noema_backend.config import get_settings
+
+    for k in ("NOEMA_ELEVENLABS_API_KEY", "NOEMA_GEMINI_API_KEY", "NOEMA_TTS_URL", "NOEMA_REASONER_URL"):
+        monkeypatch.setenv(k, "")
+    monkeypatch.setattr("noema_backend.voice._cache", {})
+    get_settings.cache_clear()
+    yield
+    get_settings.cache_clear()
+
+
+@pytest.fixture(autouse=True)
 def _photos_in_tmp(tmp_path, monkeypatch):
     """Family photos and audio from tests go to the test's temp folder, not data/."""
     monkeypatch.setattr("noema_backend.health.photos_dir", lambda: tmp_path / "photos")

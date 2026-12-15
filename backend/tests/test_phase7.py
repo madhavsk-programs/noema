@@ -153,15 +153,15 @@ def test_parent_voice_for_soothing(client, family, monkeypatch):
     assert client.post(f"/v1/babies/{b}/voice/soothe", headers=h, json={}).status_code == 409
 
     async def fake_clone(name, samples):
-        return "voice-priya-1"
+        return "voice-priya-1", None
     calls = []
 
-    async def fake_tts(text, voice_id=None):
+    async def fake_tts(text, voice_id=None, engine=None):
         calls.append((text, voice_id))
         return b"ID3 fake mp3"
     monkeypatch.setattr(voice, "clone_voice", fake_clone)
     monkeypatch.setattr(voice, "tts", fake_tts)
-    rec = client.post(f"/v1/babies/{b}/voice/recordings", headers=h, data={"title": "Shh from Mummy"},
+    rec = client.post(f"/v1/babies/{b}/voice/recordings", headers=h, data={"title": "Shh from Mummy", "consent": "true"},
                       files={"file": ("me.m4a", b"\x00\x00\x00 ftypM4A fake", "audio/mp4")}).json()
     assert rec["kind"] == "recording" and rec["voice_cloned"] is True
     got = client.get("/v1/device/voice/latest", headers=family["dh"])
@@ -182,7 +182,7 @@ def test_translated_voice_note(client, family, monkeypatch):
     async def fake_translate(text, lang, timeout_s=None):
         return "कृपया उसे दोपहर 2 बजे की बोतल दें।" if lang == "hi" else None
 
-    async def fake_tts(text, voice_id=None):
+    async def fake_tts(text, voice_id=None, engine=None):
         return b"ID3 hindi speech"
     monkeypatch.setattr(voice, "transcribe", fake_transcribe)
     monkeypatch.setattr(reasoning.writer(), "translate", fake_translate)

@@ -75,44 +75,142 @@ async def _read_audio(file: UploadFile) -> tuple[bytes, str]:
     return data, ct
 
 
-# ------------------------------------------------------------------ ElevenLabs
+# ------------------------------------------------------------------ voice engines: ElevenLabs and Kyutai Pocket TTS
+#
+# Speech (answers, stories, soothing, lullabies in a stock voice): ElevenLabs when a key is set (multilingual),
+# else the open-source Kyutai Pocket TTS server (English only). Copying a family member's voice from a 30-second
+# recording: ElevenLabs if the plan allows instant voice cloning (the free plan does not), else Pocket TTS.
+# Generated audio is cached on disk, so the same words never cost ElevenLabs credits twice.
+
+POCKET_ENGLISH_ONLY = "the open-source voice speaks English only"
 
 
-async def tts(text: str, voice_id: str | None = None) -> bytes:
-    """Speech for `text` (mp3), cached on disk. Raises 503 when ElevenLabs isn't set up."""
+def voice_engine() -> str | None:
+    """The engine for ordinary speech."""
+    s = get_settings()
+    return "elevenlabs" if s.elevenlabs_api_key else "pocket_tts" if s.tts_url else None
+
+
+def _pocket_headers() -> dict:
+    k = get_settings().tts_api_key
+    return {"Authorization": f"Bearer {k}"} if k else {}
+
+
+def _non_latin(text: str) -> bool:
+    return any("\u0900" <= ch <= "\u0d7f" for ch in text)  # Devanagari to Malayalam: Hindi, Tamil, ...
+
+
+_cache: dict[str, tuple[float, dict]] = {}
+
+
+async def _cached_get(key: str, url: str, headers: dict, ttl: float) -> dict:
+    now = datetime.now(timezone.utc).timestamp()
+    hit = _cache.get(key)
+    if hit and now - hit[0] < ttl:
+        return hit[1]
+    try:
+        async with httpx.AsyncClient(timeout=8) as c:
+            r = await c.get(url, headers=headers)
+        d = r.json() if r.status_code == 200 else {}
+    except Exception as e:
+        log.info("%s: %s", key, e)
+        d = {}
+    _cache[key] = (now, d)
+    return d
+
+
+async def pocket_health() -> dict:
+    """The Pocket TTS server's /health (cached for a minute): voice_cloning_enabled, model_language, ..."""
+    s = get_settings()
+    return await _cached_get("pocket", s.tts_url.rstrip("/") + "/health", _pocket_headers(), 60) if s.tts_url else {}
+
+
+async def eleven_plan() -> dict:
+    """The ElevenLabs subscription (cached for 5 minutes): tier, characters used and allowed, cloning allowed."""
     s = get_settings()
     if not s.elevenlabs_api_key:
-        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "natural voice isn't set up (no ElevenLabs key)")
-    vid = voice_id or s.elevenlabs_voice_id
-    key = hashlib.sha256(f"{vid}|{s.elevenlabs_model}|{text}".encode()).hexdigest()[:32]
+        return {}
+    return await _cached_get("eleven", f"{ELEVEN}/user/subscription", {"xi-api-key": s.elevenlabs_api_key}, 300)
+
+
+async def clone_engine() -> str | None:
+    s = get_settings()
+    if s.elevenlabs_api_key and (await eleven_plan()).get("can_use_instant_voice_cloning"):
+        return "elevenlabs"
+    if s.tts_url:
+        return "pocket_tts"
+    return None
+
+
+async def _pocket_tts(text: str, voice: str) -> httpx.Response:
+    s = get_settings()
+    async with httpx.AsyncClient(timeout=60) as c:
+        return await c.post(s.tts_url.rstrip("/") + "/tts", headers=_pocket_headers(),
+                            json={"text": text, "voice": voice, "format": "mp3"})
+
+
+async def tts(text: str, voice_id: str | None = None, engine: str | None = None) -> bytes:
+    """Speech for `text` (mp3), cached on disk. `engine` comes with a recorded voice (whoever made it); without
+    one, ordinary speech uses ElevenLabs, or Pocket TTS. 503 when no engine can say it (the app then uses the
+    phone's own voice), e.g. Hindi on the English-only open-source voice."""
+    s = get_settings()
+    engine = engine or voice_engine()
+    if engine is None:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "natural voice isn't set up (no voice engine)")
+    if engine == "pocket_tts" and _non_latin(text):
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, POCKET_ENGLISH_ONLY)
+    vid = voice_id or (s.elevenlabs_voice_id if engine == "elevenlabs" else s.tts_voice)
+    model = s.elevenlabs_model if engine == "elevenlabs" else "pocket-tts"
+    key = hashlib.sha256(f"{engine}|{vid}|{model}|{text}".encode()).hexdigest()[:32]
     cache = voice_dir() / "cache" / f"{key}.mp3"
     if cache.exists():
         return cache.read_bytes()
-    async with httpx.AsyncClient(timeout=30) as c:
-        r = await c.post(f"{ELEVEN}/text-to-speech/{vid}", params={"output_format": "mp3_44100_128"},
-                         headers={"xi-api-key": s.elevenlabs_api_key},
-                         json={"text": text, "model_id": s.elevenlabs_model,
-                               "voice_settings": {"stability": 0.6, "similarity_boost": 0.8}})
+    if engine == "elevenlabs":
+        async with httpx.AsyncClient(timeout=60) as c:
+            r = await c.post(f"{ELEVEN}/text-to-speech/{vid}", params={"output_format": "mp3_44100_128"},
+                             headers={"xi-api-key": s.elevenlabs_api_key},
+                             json={"text": text, "model_id": s.elevenlabs_model,
+                                   "voice_settings": {"stability": 0.6, "similarity_boost": 0.8}})
+        if r.status_code != 200 and voice_id is None and s.tts_url and not _non_latin(text):
+            log.warning("elevenlabs tts %s (credits used up?): using the open-source voice", r.status_code)
+            r = await _pocket_tts(text, s.tts_voice)
+    else:
+        r = await _pocket_tts(text, vid)
     if r.status_code != 200:
-        log.warning("elevenlabs tts %s: %s", r.status_code, r.text[:300])
+        log.warning("%s tts %s: %s", engine, r.status_code, r.text[:300])
         raise HTTPException(status.HTTP_502_BAD_GATEWAY, f"voice service failed ({r.status_code})")
     cache.parent.mkdir(parents=True, exist_ok=True)
     cache.write_bytes(r.content)
     return r.content
 
 
-async def clone_voice(name: str, samples: list[tuple[bytes, str]]) -> str | None:
+async def clone_voice(name: str, samples: list[tuple[bytes, str]]) -> tuple[str | None, str | None]:
+    """A voice made from the recording: (voice id, None), or (None, why not). The engine is clone_engine()."""
     s = get_settings()
-    if not s.elevenlabs_api_key:
-        return None
-    files = [("files", (f"sample{i}{AUDIO_TYPES.get(ct, '.m4a')}", data, ct)) for i, (data, ct) in enumerate(samples)]
-    async with httpx.AsyncClient(timeout=60) as c:
-        r = await c.post(f"{ELEVEN}/voices/add", headers={"xi-api-key": s.elevenlabs_api_key},
-                         data={"name": name, "description": "NOEMA parent voice for soothing"}, files=files)
-    if r.status_code != 200:
-        log.warning("elevenlabs clone %s: %s", r.status_code, r.text[:300])
-        return None
-    return r.json().get("voice_id")
+    engine = await clone_engine()
+    if engine is None:
+        return None, "no_engine"
+    if engine == "elevenlabs":
+        files = [("files", (f"sample{i}{AUDIO_TYPES.get(ct, '.m4a')}", data, ct)) for i, (data, ct) in enumerate(samples)]
+        async with httpx.AsyncClient(timeout=60) as c:
+            r = await c.post(f"{ELEVEN}/voices/add", headers={"xi-api-key": s.elevenlabs_api_key},
+                             data={"name": name, "description": "NOEMA parent voice for soothing"}, files=files)
+        if r.status_code != 200:
+            log.warning("elevenlabs clone %s: %s", r.status_code, r.text[:300])
+            return None, "failed"
+        return r.json().get("voice_id"), None
+    data, ct = samples[0]
+    vid = "noema_" + hashlib.sha256(name.encode()).hexdigest()[:10]
+    async with httpx.AsyncClient(timeout=120) as c:
+        r = await c.post(s.tts_url.rstrip("/") + "/voices", headers=_pocket_headers(),
+                         data={"name": vid, "description": f"NOEMA: {name}", "overwrite": "true"},
+                         files={"file": (f"sample{AUDIO_TYPES.get(ct, '.m4a')}", data, ct)})
+    if r.status_code == 503:
+        return None, "cloning_off"  # the server needs Kyutai's voice-cloning weights (HF_TOKEN)
+    if r.status_code not in (200, 201):
+        log.warning("pocket clone %s: %s", r.status_code, r.text[:300])
+        return None, "failed"
+    return (r.json() or {}).get("name", vid), None
 
 
 class SpeakIn(BaseModel):
@@ -123,27 +221,45 @@ class SpeakIn(BaseModel):
 
 @router.post("/voice/speak")
 async def speak(body: SpeakIn, user: m.User = Depends(current_user), session: AsyncSession = Depends(get_session)):
-    vid = None
-    if body.parent_voice and body.baby_id:
-        vid = await _parent_voice_id(session, body.baby_id)
-    return Response(await tts(body.text, vid), media_type="audio/mpeg")
+    v = await _parent_voice(session, body.baby_id) if body.parent_voice and body.baby_id else None
+    return Response(await (tts(body.text, v[1], v[0]) if v else tts(body.text)), media_type="audio/mpeg")
 
 
 @router.get("/voice/status")
 async def voice_status(user: m.User = Depends(current_user)):
     s = get_settings()
-    return {"natural_voice": bool(s.elevenlabs_api_key), "translation": bool(s.gemini_api_key),
+    plan = await eleven_plan()
+    ce = await clone_engine()
+    cloning = ce == "elevenlabs" or (ce == "pocket_tts" and bool((await pocket_health()).get("voice_cloning_enabled")))
+    left = (plan.get("character_limit", 0) - plan.get("character_count", 0)) if plan else None
+    return {"natural_voice": voice_engine() is not None, "translation": bool(s.gemini_api_key),
             "reasoner": bool(s.reasoner_url),
             # For the app's AI tab: which outside services are switched on.
             "gemini": bool(s.gemini_api_key), "gemini_model": s.gemini_model if s.gemini_api_key else None,
-            "elevenlabs": bool(s.elevenlabs_api_key)}
+            "elevenlabs": bool(s.elevenlabs_api_key), "elevenlabs_tier": plan.get("tier"), "elevenlabs_chars_left": left,
+            "pocket_tts": bool(s.tts_url), "voice_engine": voice_engine(), "clone_engine": ce, "voice_cloning": cloning}
+
+
+VOICE_KEYS = {"elevenlabs": "voice_id", "pocket_tts": "pocket_voice"}
+
+
+async def _parent_voice(session: AsyncSession, baby_id: uuid.UUID, prefer: uuid.UUID | None = None) -> tuple[str, str] | None:
+    """The family's recorded voice: (engine, voice id), the asker's own first, then a parent's, then anyone's."""
+    rows = (await session.execute(select(m.Membership.user_id, m.Membership.prefs, m.Membership.role).where(
+        m.Membership.baby_id == baby_id))).all()
+    rows.sort(key=lambda r: (r[0] != prefer, r[2] != "parent"))
+    usable = [e for e in ("elevenlabs", "pocket_tts") if (e == "elevenlabs" and get_settings().elevenlabs_api_key)
+              or (e == "pocket_tts" and get_settings().tts_url)] or list(VOICE_KEYS)
+    for _, p, _ in rows:
+        for e in usable:
+            if (p or {}).get(VOICE_KEYS[e]):
+                return e, p[VOICE_KEYS[e]]
+    return None
 
 
 async def _parent_voice_id(session: AsyncSession, baby_id: uuid.UUID, prefer: uuid.UUID | None = None) -> str | None:
-    rows = (await session.execute(select(m.Membership.user_id, m.Membership.prefs).where(
-        m.Membership.baby_id == baby_id, m.Membership.role == "parent"))).all()
-    rows.sort(key=lambda r: r[0] != prefer)
-    return next(((p or {}).get("voice_id") for _, p in rows if (p or {}).get("voice_id")), None)
+    v = await _parent_voice(session, baby_id, prefer)
+    return v[1] if v else None
 
 
 # ------------------------------------------------------------------ the parent's voice
@@ -155,23 +271,29 @@ def _asset_out(a: m.VoiceAsset, names: dict) -> dict:
 
 
 @router.post("/babies/{baby_id}/voice/recordings", status_code=201)
-async def add_recording(title: str = Form("Soothing"), clone: bool = Form(True), file: UploadFile = File(...),
+async def add_recording(title: str = Form("Soothing"), clone: bool = Form(True), consent: bool = Form(False),
+                        speaker: str | None = Form(None), file: UploadFile = File(...),
                         access: Access = Depends(baby_access), session: AsyncSession = Depends(get_session)):
-    """A parent's own soothing recording. Played as is by the room phone; also used to clone the voice."""
+    """A family member's own soothing recording (about 30 s, read from a script). The room phone can play it as is;
+    with the speaker's consent it also becomes a voice NOEMA can speak new words in (lullabies, soothing)."""
     access.require(Perm.send_commands)
+    if clone and not consent:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "the speaker must agree before their voice is copied")
     data, ct = await _read_audio(file)
-    a = _save(access.baby_id, data, ct, kind="recording", title=title[:200], created_by=access.user.id)
+    who = (speaker or access.user.name).strip()[:80]
+    a = _save(access.baby_id, data, ct, kind="recording", title=(title or who)[:200], created_by=access.user.id)
     session.add(a)
-    cloned = False
-    if clone and access.role == "parent":
-        vid = await clone_voice(f"NOEMA {access.user.name}", [(data, ct)])
+    cloned, why = False, None
+    if clone:
+        vid, why = await clone_voice(f"NOEMA {who} {access.baby_id}", [(data, ct)])
         if vid:
             mem = (await session.execute(select(m.Membership).where(
                 m.Membership.user_id == access.user.id, m.Membership.baby_id == access.baby_id))).scalar_one()
-            mem.prefs = {**(mem.prefs or {}), "voice_id": vid}
+            mem.prefs = {**(mem.prefs or {}), VOICE_KEYS.get(await clone_engine(), "voice_id"): vid, "voice_speaker": who}
             cloned = True
     await session.commit()
-    return {**_asset_out(a, {access.user.id: access.user.name}), "voice_cloned": cloned}
+    return {**_asset_out(a, {access.user.id: access.user.name}), "voice_cloned": cloned, "why_not": why,
+            "engine": await clone_engine(), "speaker": who}
 
 
 class SootheIn(BaseModel):
@@ -181,15 +303,61 @@ class SootheIn(BaseModel):
 
 @router.post("/babies/{baby_id}/voice/soothe", status_code=201)
 async def make_soothe(body: SootheIn, access: Access = Depends(baby_access), session: AsyncSession = Depends(get_session)):
-    """Soothing words in the parent's cloned voice (ElevenLabs)."""
+    """Soothing words in the family's recorded voice (ElevenLabs, or the open-source Pocket TTS)."""
     access.require(Perm.send_commands)
-    vid = await _parent_voice_id(session, access.baby_id, access.user.id)
-    if vid is None:
-        raise HTTPException(status.HTTP_409_CONFLICT, "record your voice first (and ElevenLabs must be set up)")
-    lang = lang_of(body.lang or access.user.language)
+    v = await _parent_voice(session, access.baby_id, access.user.id)
+    if v is None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "record your voice first (and a voice engine must be set up)")
+    lang = "en" if v[0] == "pocket_tts" else lang_of(body.lang or access.user.language)  # open-source voice: English
     text = (body.text or SOOTHE_TEXT[lang]).strip()
-    audio = await tts(text, vid)
+    audio = await tts(text, v[1], v[0])
     a = _save(access.baby_id, audio, "audio/mpeg", kind="soothe", title=text[:60], text=text, lang=lang, created_by=access.user.id)
+    session.add(a)
+    await session.commit()
+    return _asset_out(a, {access.user.id: access.user.name})
+
+
+# Traditional, public-domain lullabies (Jane Taylor's "The Star", 1806; "Hush, Little Baby"; "Rock-a-bye Baby"),
+# and our own goodnight words. The open-source voice reads them softly; it cannot sing.
+LULLABIES = {
+    "twinkle": ("Twinkle, Twinkle, Little Star",
+                "Twinkle, twinkle, little star, how I wonder what you are. Up above the world so high, like a diamond in the sky. "
+                "Twinkle, twinkle, little star, how I wonder what you are."),
+    "hush": ("Hush, Little Baby",
+             "Hush, little baby, don't say a word, Mama's going to buy you a mockingbird. And if that mockingbird won't sing, "
+             "Mama's going to buy you a diamond ring."),
+    "rockabye": ("Rock-a-bye Baby",
+                 "Rock-a-bye, baby, on the treetop. When the wind blows, the cradle will rock. Shh, shh, sleep now, little one."),
+    "goodnight": ("Goodnight, {name}",
+                  "Goodnight, {name}. The day is done and the stars are out. I love you so much. "
+                  "Close your eyes, take a deep breath, and sleep tight. I'll see you in the morning."),
+}
+
+
+class LullabyIn(BaseModel):
+    song: str = Field(pattern="^(twinkle|hush|rockabye|goodnight)$")
+    voice: str = Field(default="family", pattern="^(family|noema)$")  # the recorded family voice, or NOEMA's own voice
+
+
+@router.get("/voice/lullabies")
+async def lullabies(user: m.User = Depends(current_user)):
+    return [{"id": k, "title": t} for k, (t, _) in LULLABIES.items()]
+
+
+@router.post("/babies/{baby_id}/voice/lullaby", status_code=201)
+async def make_lullaby(body: LullabyIn, access: Access = Depends(baby_access), session: AsyncSession = Depends(get_session)):
+    """A lullaby read softly in the family's recorded voice (or NOEMA's own ElevenLabs voice); the room phone can
+    play it ("Play in nursery")."""
+    access.require(Perm.send_commands)
+    v = await _parent_voice(session, access.baby_id, access.user.id) if body.voice == "family" else None
+    if body.voice == "family" and v is None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "record a voice first (30 seconds, in Voice studio)")
+    baby = await session.get(m.Baby, access.baby_id)
+    title, text = (x.format(name=baby.name) for x in LULLABIES[body.song])
+    audio = await (tts(text, v[1], v[0]) if v else tts(text))
+    if v is None:
+        title += " · NOEMA voice"
+    a = _save(access.baby_id, audio, "audio/mpeg", kind="soothe", title=title, text=text, lang="en", created_by=access.user.id)
     session.add(a)
     await session.commit()
     return _asset_out(a, {access.user.id: access.user.name})

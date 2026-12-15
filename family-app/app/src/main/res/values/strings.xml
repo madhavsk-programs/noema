@@ -616,4 +616,18 @@
     <string name="dr_none">Nothing logged</string>
     <string name="sym_fever_short">Fever</string>
     <string name="sym_note_short">Note</string>
+    <string name="vs_engines">Voices: %1$s</string>
+    <string name="vs_step1">1 · Read this aloud for 30 seconds</string>
+    <string name="vs_script">Hello, my little one. It\'s time to rest now. The moon is up, the stars are bright, and everything is calm and quiet. I\'m right here with you, and I always will be. Close your eyes and breathe slowly, in and out. Tomorrow we\'ll play in the garden, read your favourite book, and laugh together. Sleep well, my darling. I love you.</string>
+    <string name="vs_whose">Whose voice is this?</string>
+    <string name="vs_consent">This is my own voice, and I agree to NOEMA copying it for my baby\'s lullabies.</string>
+    <string name="vs_record30">Record 30 seconds</string>
+    <string name="vs_cloning_off">Recording saved. Voice copying is switched off on the voice server for now, so lullabies use NOEMA\'s voice.</string>
+    <string name="vs_step2">2 · Lullabies</string>
+    <string name="lul_twinkle">Twinkle, Twinkle, Little Star</string>
+    <string name="lul_hush">Hush, Little Baby</string>
+    <string name="lul_rockabye">Rock-a-bye Baby</string>
+    <string name="lul_goodnight">Goodnight, %1$s</string>
+    <string name="vs_in_voice">%1$s\'s voice</string>
+    <string name="vs_noema_voice">NOEMA voice</string>
 </resources>

@@ -81,3 +81,67 @@ def test_elevenlabs_reads_answers_aloud_and_caches_them(client, family, services
     assert calls[-1].headers["xi-api-key"] == "test-eleven-key"
     again = client.post("/v1/voice/speak", headers=h, json={"text": "Aarav's feeds look normal for him today."})
     assert again.content == MP3 and len(calls) == 1  # second time from the cache
+
+
+@pytest.fixture
+def pocket(monkeypatch, tmp_path):
+    """The open-source Kyutai Pocket TTS server (no ElevenLabs key), answered by saved responses."""
+    monkeypatch.setenv("NOEMA_TTS_URL", "https://tts.test")
+    get_settings.cache_clear()
+    monkeypatch.setattr("noema_backend.voice.voice_dir", lambda: tmp_path / "voice")
+    calls: list[httpx.Request] = []
+    state = {"cloning": True}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(request)
+        path = request.url.path
+        if path == "/health":
+            return httpx.Response(200, json={"status": "healthy", "voice_cloning_enabled": state["cloning"]})
+        if path == "/voices":
+            if not state["cloning"]:
+                return httpx.Response(503, json={"detail": "voice cloning needs HF_TOKEN"})
+            return httpx.Response(201, json={"name": "noema_abc", "type": "custom"})
+        if path == "/tts":
+            return httpx.Response(200, content=MP3, headers={"content-type": "audio/mpeg"})
+        return httpx.Response(404)
+
+    real = httpx.AsyncClient
+
+    class Recorded(real):
+        def __init__(self, *a, **kw):
+            kw["transport"] = httpx.MockTransport(handler)
+            super().__init__(*a, **kw)
+
+    monkeypatch.setattr(httpx, "AsyncClient", Recorded)
+    yield calls, state
+    get_settings.cache_clear()
+
+
+def test_pocket_tts_voice_studio_and_lullaby(client, family, pocket):
+    calls, _ = pocket
+    b, h = family["baby_id"], family["parent"]["h"]
+    st = client.get("/v1/voice/status", headers=h).json()
+    assert st["voice_engine"] == "pocket_tts" and st["natural_voice"] and st["voice_cloning"] and not st["elevenlabs"]
+    rec = {"file": ("me.m4a", b"\x00\x00\x00 ftypM4A 30 seconds", "audio/mp4")}
+    assert client.post(f"/v1/babies/{b}/voice/recordings", headers=h, files=rec).status_code == 400  # no consent
+    r = client.post(f"/v1/babies/{b}/voice/recordings", headers=h, files=rec,
+                    data={"consent": "true", "speaker": "Priya"}).json()
+    assert r["voice_cloned"] and r["engine"] == "pocket_tts" and r["speaker"] == "Priya"
+    lul = client.post(f"/v1/babies/{b}/voice/lullaby", headers=h, json={"song": "twinkle"}).json()
+    assert lul["kind"] == "soothe" and lul["title"].startswith("Twinkle")
+    sent = json.loads(calls[-1].content)
+    assert calls[-1].url.path == "/tts" and sent["voice"] == "noema_abc" and "little star" in sent["text"]
+    assert client.get(f"/v1/device/voice/{lul['id']}", headers=family["dh"]).content == MP3  # the nursery can play it
+    # Hindi text: the English-only voice says so, and the app reads it with the phone's voice instead
+    assert client.post("/v1/voice/speak", headers=h, json={"text": "सो जाओ"}).status_code == 503
+
+
+def test_pocket_tts_without_cloning_still_saves_the_recording(client, family, pocket):
+    _, state = pocket
+    state["cloning"] = False
+    b, h = family["baby_id"], family["parent"]["h"]
+    r = client.post(f"/v1/babies/{b}/voice/recordings", headers=h, data={"consent": "true"},
+                    files={"file": ("me.m4a", b"\x00\x00\x00 ftypM4A", "audio/mp4")}).json()
+    assert not r["voice_cloned"] and r["why_not"] == "cloning_off"
+    assert client.post(f"/v1/babies/{b}/voice/lullaby", headers=h, json={"song": "hush"}).status_code == 409
+    assert client.get("/v1/device/voice/latest", headers=family["dh"]).status_code == 200  # the recording itself plays
